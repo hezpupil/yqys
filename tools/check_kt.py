@@ -1,6 +1,6 @@
 import re, sys, pathlib
 
-root = pathlib.Path(r"C:\Users\Pupil\WorkBuddy\2026-09-26-22-35-35\VodApp\app\src\main\java")
+root = pathlib.Path(r"C:\Users\Pupil\WorkBuddy\2026-09-26-22-35-35\VodApp\app\src\main\java\com\youqu\vods")
 issues = []
 
 for f in sorted(root.rglob("*.kt")):
