@@ -1,0 +1,29 @@
+package com.youqu.vods.di
+
+import android.content.Context
+import com.youqu.vods.data.local.FavoriteStore
+import com.youqu.vods.data.local.HistoryStore
+import com.youqu.vods.data.local.SourceStore
+import com.youqu.vods.data.remote.MacCmsApi
+import com.youqu.vods.data.repo.VodRepository
+import okhttp3.OkHttpClient
+
+/** 全局依赖图，Application 启动时初始化 */
+object AppGraph {
+    lateinit var container: AppContainer
+        private set
+
+    fun init(context: Context) {
+        container = AppContainer(context)
+    }
+}
+
+/** 手写依赖容器（不用 Hilt，降低 AGP 9 下的构建风险） */
+class AppContainer(context: Context) {
+    val okHttp = OkHttpClient()
+    val api = MacCmsApi(okHttp)
+    val sourceStore = SourceStore(context)
+    val favoriteStore = FavoriteStore(context)
+    val historyStore = HistoryStore(context)
+    val repo = VodRepository(api, sourceStore)
+}

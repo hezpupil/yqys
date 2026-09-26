@@ -1,0 +1,56 @@
+package com.youqu.vods.data.repo
+
+import com.youqu.vods.data.model.PageData
+import com.youqu.vods.data.model.VodDetail
+import com.youqu.vods.data.model.VodSource
+import com.youqu.vods.data.local.SourceStore
+import com.youqu.vods.data.remote.MacCmsApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
+/** 统一数据仓库：所有请求按 sourceId 路由到对应数据源 */
+class VodRepository(
+    private val api: MacCmsApi,
+    private val sourceStore: SourceStore,
+) {
+
+    fun source(id: String): VodSource? = sourceStore.byId(id)
+
+    fun allSources(): List<VodSource> = sourceStore.sources.value
+
+    fun currentSource(): VodSource? = sourceStore.current()
+
+    suspend fun home(source: VodSource) = api.home(source)
+
+    suspend fun list(source: VodSource, typeId: String?, page: Int): PageData =
+        api.list(source, typeId, page)
+
+    suspend fun detail(source: VodSource, vodId: String): VodDetail =
+        api.detail(source, vodId)
+
+    suspend fun search(source: VodSource, wd: String): PageData = api.search(source, wd)
+
+    /**
+     * 聚合搜索：并发请求所有启用源，单个源失败不影响其他源，
+     * 结果以 (源, 数据或异常) 返回。
+     */
+    suspend fun aggregateSearch(wd: String): List<SourceResult> = coroutineScope {
+        val enabled = sourceStore.sources.value.filter { it.enabled }
+        enabled.map { s ->
+            async {
+                try {
+                    SourceResult(s, api.search(s, wd), null)
+                } catch (e: Exception) {
+                    SourceResult(s, PageData(), e.message ?: e.toString())
+                }
+            }
+        }.awaitAll()
+    }
+
+    data class SourceResult(
+        val source: VodSource,
+        val page: PageData,
+        val error: String?,
+    )
+}

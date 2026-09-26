@@ -1,0 +1,158 @@
+package com.youqu.vods.data.remote
+
+import com.youqu.vods.data.model.Category
+import com.youqu.vods.data.model.Episode
+import com.youqu.vods.data.model.PageData
+import com.youqu.vods.data.model.PlayGroup
+import com.youqu.vods.data.model.VodDetail
+import com.youqu.vods.data.model.VodItem
+import com.youqu.vods.data.model.VodSource
+import com.youqu.vods.util.Fmt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+/**
+ * MacCMS(苹果CMS) V10 标准 JSON 采集接口客户端。
+ *
+ * 接口形态：
+ *   {base}/?ac=list&pg=1[&t=分类id]      列表/分类（含 class 分类表）
+ *   {base}/?ac=detail&ids=123            详情（含 vod_play_url）
+ *   {base}/?ac=detail&wd=关键词&pg=1     搜索
+ */
+class MacCmsApi(client: OkHttpClient) {
+
+    private val http = client.newBuilder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .build()
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    /** 归一化用户填写的接口地址：兼容只填域名 / 填完整 provide/vod 地址两种情况 */
+    fun normalizeApi(raw: String): String {
+        var u = raw.trim()
+        if (!u.startsWith("http")) u = "http://$u"
+        u = u.substringBefore("?").trimEnd('/')
+        if (!u.contains("/provide/")) u = "$u/api.php/provide/vod"
+        return u
+    }
+
+    private suspend fun getJson(url: String): JsonObject = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", UA)
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+            if (body.isBlank()) throw IOException("空响应")
+            json.parseToJsonElement(body).jsonObject
+        }
+    }
+
+    private fun parseItems(sourceId: String, obj: JsonObject): List<VodItem> {
+        val arr = obj["list"] as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val id = Fmt.anyStr(o["vod_id"])
+            if (id.isBlank()) return@mapNotNull null
+            VodItem(
+                sourceId = sourceId,
+                vodId = id,
+                name = Fmt.anyStr(o["vod_name"]),
+                pic = Fmt.anyStr(o["vod_pic"]),
+                remarks = Fmt.anyStr(o["vod_remarks"]),
+                typeName = Fmt.anyStr(o["type_name"]),
+            )
+        }
+    }
+
+    private fun parsePage(sourceId: String, obj: JsonObject): PageData = PageData(
+        page = Fmt.anyInt(obj["page"]).coerceAtLeast(1),
+        pageCount = Fmt.anyInt(obj["pagecount"]).coerceAtLeast(1),
+        items = parseItems(sourceId, obj),
+    )
+
+    /** 分类表 + 第一页（首页加载） */
+    suspend fun home(source: VodSource): Pair<List<Category>, PageData> {
+        val obj = getJson("${normalizeApi(source.api)}/?ac=list&pg=1")
+        val cats = (obj["class"] as? JsonArray)?.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val tid = Fmt.anyStr(o["type_id"])
+            val tname = Fmt.anyStr(o["type_name"])
+            if (tid.isBlank() || tname.isBlank()) null else Category(tid, tname)
+        }.orEmpty()
+        return cats to parsePage(source.id, obj)
+    }
+
+    suspend fun list(source: VodSource, typeId: String?, page: Int): PageData {
+        val t = if (typeId.isNullOrBlank() || typeId == "0") "" else "&t=$typeId"
+        val obj = getJson("${normalizeApi(source.api)}/?ac=list&pg=${page.coerceAtLeast(1)}$t")
+        return parsePage(source.id, obj)
+    }
+
+    suspend fun search(source: VodSource, wd: String, page: Int = 1): PageData {
+        val kw = URLEncoder.encode(wd.trim(), "UTF-8")
+        val obj = getJson("${normalizeApi(source.api)}/?ac=detail&wd=$kw&pg=${page.coerceAtLeast(1)}")
+        return parsePage(source.id, obj)
+    }
+
+    suspend fun detail(source: VodSource, vodId: String): VodDetail {
+        val obj = getJson("${normalizeApi(source.api)}/?ac=detail&ids=$vodId")
+        val arr = obj["list"] as? JsonArray ?: throw IOException("未找到该影片")
+        val o = arr.firstOrNull() as? JsonObject ?: throw IOException("未找到该影片")
+        val groups = parsePlayGroups(Fmt.anyStr(o["vod_play_from"]), Fmt.anyStr(o["vod_play_url"]))
+        if (groups.isEmpty()) throw IOException("该影片没有可播放的地址")
+        return VodDetail(
+            sourceId = source.id,
+            vodId = vodId,
+            name = Fmt.anyStr(o["vod_name"]),
+            pic = Fmt.anyStr(o["vod_pic"]),
+            typeName = Fmt.anyStr(o["type_name"]),
+            year = Fmt.anyStr(o["vod_year"]),
+            area = Fmt.anyStr(o["vod_area"]),
+            remarks = Fmt.anyStr(o["vod_remarks"]),
+            content = Fmt.stripHtml(Fmt.anyStr(o["vod_content"])),
+            groups = groups,
+        )
+    }
+
+    /**
+     * 解析 vod_play_from / vod_play_url：
+     *   from: "线路A$$$线路B"
+     *   url : "第1集$http://..#第2集$http://..$$$第1集$http://.."
+     */
+    fun parsePlayGroups(from: String, urls: String): List<PlayGroup> {
+        val names = from.split("$$$").map { it.trim() }
+        return urls.split("$$$").mapIndexedNotNull { i, groupRaw ->
+            val eps = groupRaw.split("#").mapNotNull { epRaw ->
+                val parts = epRaw.split("$")
+                if (parts.size < 2) return@mapNotNull null
+                val name = parts[0].trim()
+                val url = parts.drop(1).joinToString("$").trim()
+                if (name.isBlank() || url.isBlank()) null else Episode(name, url)
+            }
+            if (eps.isEmpty()) null else PlayGroup(
+                from = names.getOrNull(i)?.takeIf { it.isNotBlank() } ?: "线路${i + 1}",
+                episodes = eps,
+            )
+        }
+    }
+
+    companion object {
+        const val UA =
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+    }
+}
