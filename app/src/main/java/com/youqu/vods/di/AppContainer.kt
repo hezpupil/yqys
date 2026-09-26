@@ -4,8 +4,10 @@ import android.content.Context
 import com.youqu.vods.data.local.FavoriteStore
 import com.youqu.vods.data.local.HistoryStore
 import com.youqu.vods.data.local.SourceStore
+import com.youqu.vods.data.local.SettingsStore
 import com.youqu.vods.data.remote.MacCmsApi
 import com.youqu.vods.data.repo.VodRepository
+import com.youqu.vods.data.update.AppUpdater
 import okhttp3.OkHttpClient
 
 /** 全局依赖图，Application 启动时初始化 */
@@ -25,5 +27,7 @@ class AppContainer(context: Context) {
     val sourceStore = SourceStore(context)
     val favoriteStore = FavoriteStore(context)
     val historyStore = HistoryStore(context)
+    val settings = SettingsStore(context)
+    val updater = AppUpdater(context, okHttp)
     val repo = VodRepository(api, sourceStore)
 }

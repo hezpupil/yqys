@@ -16,6 +16,7 @@ import com.youqu.vods.ui.mine.MineScreen
 import com.youqu.vods.ui.player.PlayerScreen
 import com.youqu.vods.ui.search.SearchScreen
 import com.youqu.vods.ui.source.SourceScreen
+import com.youqu.vods.ui.update.UpdateScreen
 
 object Routes {
     const val HOME = "home"
@@ -24,6 +25,7 @@ object Routes {
     const val FAVORITES = "favorites"
     const val HISTORY = "history"
     const val SOURCES = "sources"
+    const val UPDATE = "update"
     const val DETAIL = "detail/{sourceId}/{vodId}"
     const val PLAYER = "player/{sourceId}/{vodId}/{groupIndex}/{episodeIndex}"
 }
@@ -56,6 +58,7 @@ fun AppNav(container: AppContainer = AppGraph.container) {
                 onOpenFavorites = { nav.navigate(Routes.FAVORITES) },
                 onOpenHistory = { nav.navigate(Routes.HISTORY) },
                 onOpenSources = { nav.navigate(Routes.SOURCES) },
+                onOpenUpdate = { nav.navigate(Routes.UPDATE) },
             )
         }
         composable(Routes.FAVORITES) {
@@ -66,6 +69,9 @@ fun AppNav(container: AppContainer = AppGraph.container) {
         }
         composable(Routes.SOURCES) {
             SourceScreen(onBack = { nav.popBackStack() })
+        }
+        composable(Routes.UPDATE) {
+            UpdateScreen(onBack = { nav.popBackStack() })
         }
         composable(
             Routes.DETAIL,

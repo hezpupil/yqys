@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,7 @@ fun MineScreen(
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSources: () -> Unit,
+    onOpenUpdate: () -> Unit,
 ) {
     val sources by AppGraph.container.sourceStore.sources.collectAsStateWithLifecycle()
     var showAbout by remember { mutableStateOf(false) }
@@ -62,6 +64,7 @@ fun MineScreen(
             item { Entry(Icons.Default.Favorite, "我的收藏", null, onOpenFavorites) }
             item { Entry(Icons.Default.History, "观看历史", null, onOpenHistory) }
             item { Entry(Icons.Default.Dns, "数据源管理", "添加 / 编辑 / 启停 MacCMS 接口", onOpenSources) }
+            item { Entry(Icons.Default.SystemUpdate, "在线更新", "检查新版本 / 配置更新地址", onOpenUpdate) }
             item { Entry(Icons.Default.Info, "关于", null) { showAbout = true } }
         }
     }
@@ -75,7 +78,7 @@ fun MineScreen(
             title = { Text("关于 友趣影视") },
             text = {
                 Text(
-                    "版本 1.0.0\n\n" +
+                    "版本 1.1.0\n\n" +
                         "本应用是一个通用 MacCMS(苹果CMS) V10 JSON 接口客户端，" +
                         "本身不提供任何内容，所有影视数据均来自用户自行配置的第三方数据源接口。\n\n" +
                         "接口格式：{地址}/api.php/provide/vod/?ac=list|detail\n" +
