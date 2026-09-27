@@ -24,9 +24,13 @@ import java.util.concurrent.TimeUnit
  * MacCMS(苹果CMS) V10 标准 JSON 采集接口客户端。
  *
  * 接口形态：
- *   {base}/?ac=list&pg=1[&t=分类id]      列表/分类（含 class 分类表）
+ *   {base}/?ac=list&pg=1[&t=分类id]      简略列表（含 class 分类表，但**不含封面**）
+ *   {base}/?ac=videolist&pg=1[&t=]      完整列表（含 vod_pic / vod_content 等全部字段）
+ *   {base}/?ac=videolist&wd=关键词&pg=1  搜索
  *   {base}/?ac=detail&ids=123            详情（含 vod_play_url）
- *   {base}/?ac=detail&wd=关键词&pg=1     搜索
+ *
+ * 关键：ac=list 只返回 vod_id/name/type/time/remarks 等 8 个字段，没有 vod_pic，
+ * 所以所有需要封面的列表都必须用 ac=videolist，ac=list 仅用于取分类表与兜底。
  */
 class MacCmsApi(client: OkHttpClient) {
 
@@ -72,12 +76,29 @@ class MacCmsApi(client: OkHttpClient) {
                 sourceId = source.id,
                 vodId = id,
                 name = Fmt.anyStr(o["vod_name"]),
-                pic = Fmt.absPicUrl(Fmt.anyStr(o["vod_pic"]), source.api),
+                pic = Fmt.absPicUrl(pickPic(o), source.api),
                 remarks = Fmt.anyStr(o["vod_remarks"]),
                 typeName = Fmt.anyStr(o["type_name"]),
             )
         }
     }
+
+    /** 封面字段在不同站点叫法不一，逐个回退取第一个非空值 */
+    private fun pickPic(o: JsonObject): String {
+        for (key in PIC_KEYS) {
+            val v = Fmt.anyStr(o[key]).trim()
+            if (v.isNotBlank() && v != "null") return v
+        }
+        return ""
+    }
+
+    private fun parseCategories(obj: JsonObject): List<Category> =
+        (obj["class"] as? JsonArray)?.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val tid = Fmt.anyStr(o["type_id"])
+            val tname = Fmt.anyStr(o["type_name"])
+            if (tid.isBlank() || tname.isBlank()) null else Category(tid, tname)
+        }.orEmpty()
 
     private fun parsePage(source: VodSource, obj: JsonObject): PageData = PageData(
         page = Fmt.anyInt(obj["page"]).coerceAtLeast(1),
@@ -85,28 +106,46 @@ class MacCmsApi(client: OkHttpClient) {
         items = parseItems(source, obj),
     )
 
-    /** 分类表 + 第一页（首页加载） */
+    /**
+     * 首页：分类表 + 第一页完整数据。
+     * - 数据（含封面）优先 ac=videolist
+     * - 分类表优先从 videolist 取，取不到再单独请求 ac=list
+     * - 两者都失败才抛错
+     */
     suspend fun home(source: VodSource): Pair<List<Category>, PageData> {
-        val obj = getJson("${normalizeApi(source.api)}/?ac=list&pg=1")
-        val cats = (obj["class"] as? JsonArray)?.mapNotNull { el ->
-            val o = el as? JsonObject ?: return@mapNotNull null
-            val tid = Fmt.anyStr(o["type_id"])
-            val tname = Fmt.anyStr(o["type_name"])
-            if (tid.isBlank() || tname.isBlank()) null else Category(tid, tname)
-        }.orEmpty()
-        return cats to parsePage(source, obj)
+        val base = normalizeApi(source.api)
+        val full = runCatching { getJson("$base/?ac=videolist&pg=1") }.getOrNull()
+        val brief = if (full == null || parseCategories(full).isEmpty()) {
+            runCatching { getJson("$base/?ac=list&pg=1") }.getOrNull()
+        } else {
+            null
+        }
+        val cats = full?.let(::parseCategories)?.takeIf { it.isNotEmpty() }
+            ?: brief?.let(::parseCategories).orEmpty()
+        val page = full?.let { parsePage(source, it) }
+            ?: brief?.let { parsePage(source, it) }
+            ?: throw IOException("数据源暂时不可用，请到设置里更换数据源")
+        return cats to page
     }
 
+    /** 列表：优先 ac=videolist（带封面），失败兜底 ac=list */
     suspend fun list(source: VodSource, typeId: String?, page: Int): PageData {
         val t = if (typeId.isNullOrBlank() || typeId == "0") "" else "&t=$typeId"
-        val obj = getJson("${normalizeApi(source.api)}/?ac=list&pg=${page.coerceAtLeast(1)}$t")
-        return parsePage(source, obj)
+        val p = page.coerceAtLeast(1)
+        val base = normalizeApi(source.api)
+        val full = runCatching { getJson("$base/?ac=videolist&pg=$p$t") }.getOrNull()
+        if (full != null) return parsePage(source, full)
+        return parsePage(source, getJson("$base/?ac=list&pg=$p$t"))
     }
 
+    /** 搜索：优先 ac=videolist&wd=，失败兜底 ac=detail&wd= */
     suspend fun search(source: VodSource, wd: String, page: Int = 1): PageData {
         val kw = URLEncoder.encode(wd.trim(), "UTF-8")
-        val obj = getJson("${normalizeApi(source.api)}/?ac=detail&wd=$kw&pg=${page.coerceAtLeast(1)}")
-        return parsePage(source, obj)
+        val p = page.coerceAtLeast(1)
+        val base = normalizeApi(source.api)
+        val full = runCatching { getJson("$base/?ac=videolist&wd=$kw&pg=$p") }.getOrNull()
+        if (full != null) return parsePage(source, full)
+        return parsePage(source, getJson("$base/?ac=detail&wd=$kw&pg=$p"))
     }
 
     suspend fun detail(source: VodSource, vodId: String): VodDetail {
@@ -119,7 +158,7 @@ class MacCmsApi(client: OkHttpClient) {
             sourceId = source.id,
             vodId = vodId,
             name = Fmt.anyStr(o["vod_name"]),
-            pic = Fmt.absPicUrl(Fmt.anyStr(o["vod_pic"]), source.api),
+            pic = Fmt.absPicUrl(pickPic(o), source.api),
             typeName = Fmt.anyStr(o["type_name"]),
             year = Fmt.anyStr(o["vod_year"]),
             area = Fmt.anyStr(o["vod_area"]),
@@ -155,5 +194,9 @@ class MacCmsApi(client: OkHttpClient) {
     companion object {
         const val UA =
             "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+
+        private val PIC_KEYS = listOf(
+            "vod_pic", "vod_pic_thumb", "vod_pic_slide", "vod_pic_screenshot", "pic", "pic_url",
+        )
     }
 }

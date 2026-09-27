@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -272,34 +273,32 @@ private fun PlayerBody(vm: PlayerViewModel, onBack: () -> Unit) {
         }
         val group = d.groups.getOrNull(vm.groupIndex)
         if (group != null) {
-            val rows = group.episodes.chunked(4)
-            items(rows.size) { ri ->
-                Row(
+            // 选集用自适应换行的 FlowRow：集数名称完整显示，不再被等宽格子截断
+            item {
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    rows[ri].forEachIndexed { ei, ep ->
-                        val selected = ei == vm.episodeIndex
+                    group.episodes.forEachIndexed { index, ep ->
+                        val selected = index == vm.episodeIndex
                         Surface(
                             color = if (selected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { vm.switchEpisode(vm.groupIndex, ei) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.clickable { vm.switchEpisode(vm.groupIndex, index) },
                         ) {
                             Text(
-                                text = ep.name,
+                                text = ep.name.ifBlank { "第${index + 1}集" },
                                 color = if (selected) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             )
                         }
                     }
-                    repeat(4 - rows[ri].size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

@@ -39,7 +39,6 @@ import com.youqu.vods.di.AppGraph
 import com.youqu.vods.ui.components.ErrorBox
 import com.youqu.vods.ui.components.LoadingBox
 import com.youqu.vods.ui.components.PageTopBar
-import com.youqu.vods.ui.components.SourcePicker
 import com.youqu.vods.ui.components.VodCard
 
 @Composable
@@ -52,27 +51,23 @@ fun HomeScreen(
             HomeViewModel(
                 AppGraph.container.repo,
                 AppGraph.container.sourceStore,
+                AppGraph.container.sourceHealth,
             )
         }
     }),
 ) {
     val sources by AppGraph.container.sourceStore.sources.collectAsStateWithLifecycle()
+    val currentId by AppGraph.container.sourceStore.currentId.collectAsStateWithLifecycle()
 
-    // 远程数据源同步完成后，若首页还没有源则自动重新加载
-    LaunchedEffect(sources.size) {
-        if (vm.currentSource == null) vm.refresh()
+    // 远程源同步完成 / 设置里换了源 → 重新加载；首页始终展示可正常请求的数据源内容
+    LaunchedEffect(currentId, sources) {
+        vm.ensure(currentId)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         PageTopBar(
             title = "友趣影视",
             actions = {
-                SourcePicker(
-                    sources = vm.sources,
-                    current = vm.currentSource,
-                    onSelect = { vm.selectSource(it) },
-                    onManage = onOpenSettings,
-                )
                 IconButton(onClick = onOpenSearch) {
                     Icon(Icons.Default.Search, contentDescription = "搜索")
                 }
@@ -193,7 +188,7 @@ private fun EmptySources(onOpenSettings: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = "还没有数据源\n\n可到「设置 → 数据源管理」手动添加，\n或在数据源管理里从远程地址同步",
+            text = "还没有可用数据源\n\n请到「设置 → 数据源」里\n选择一个能正常访问的站点",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -3,6 +3,7 @@ package com.youqu.vods.ui.detail
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -203,28 +204,23 @@ private fun DetailBody(vm: DetailViewModel, onPlay: (Int, Int) -> Unit) {
         }
         val group = d.groups.getOrNull(groupIndex)
         if (group != null) {
-            val rows = group.episodes.chunked(4)
-            items(rows.size) { ri ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rows[ri].forEachIndexed { ei, ep ->
-                        OutlinedButton(
-                            onClick = {
-                                vm.touchHistory(groupIndex, ei)
-                                onPlay(groupIndex, ei)
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) {
+            // 选集自适应换行，集数名称完整显示；索引用全集序号（原按行取索引会点错集）
+            item {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    group.episodes.forEachIndexed { index, ep ->
+                        OutlinedButton(onClick = {
+                            vm.touchHistory(groupIndex, index)
+                            onPlay(groupIndex, index)
+                        }) {
                             Text(
-                                text = ep.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelMedium,
+                                text = ep.name.ifBlank { "第${index + 1}集" },
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                         }
-                    }
-                    // 补齐最后一行空位
-                    repeat(4 - rows[ri].size) {
-                        Spacer(Modifier.weight(1f))
                     }
                 }
             }

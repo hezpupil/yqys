@@ -16,20 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.youqu.vods.di.AppGraph
-import com.youqu.vods.data.model.VodSource
 
 /** 自定义顶栏：避开 Material3 实验性 TopAppBar */
 @Composable
@@ -126,68 +116,6 @@ fun VodCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
-    }
-}
-
-/** 顶部数据源切换器（首页 / 列表页共用） */
-@Composable
-fun SourcePicker(
-    sources: List<VodSource>,
-    current: VodSource?,
-    onSelect: (String) -> Unit,
-    onManage: (() -> Unit)? = null,
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    // 只展示启用且本次探测可用的源（不可用的隐藏）
-    val enabledSources = AppGraph.container.sourceHealth.usable(sources.filter { it.enabled })
-    Box {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.clickable { menuOpen = true },
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = current?.name ?: "选择数据源",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    Icons.Default.ArrowDropDown,
-                    contentDescription = "切换数据源",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            if (enabledSources.isEmpty()) {
-                DropdownMenuItem(
-                    text = { Text("暂无数据源，去设置添加") },
-                    onClick = {
-                        menuOpen = false
-                        onManage?.invoke()
-                    },
-                )
-            }
-            enabledSources.forEach { s ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = s.name + if (s.id == current?.id) " ✓" else "",
-                        )
-                    },
-                    onClick = {
-                        menuOpen = false
-                        if (s.id != current?.id) onSelect(s.id)
-                    },
-                )
-            }
-        }
     }
 }
 

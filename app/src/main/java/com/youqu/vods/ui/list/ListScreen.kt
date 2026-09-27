@@ -37,7 +37,6 @@ import com.youqu.vods.di.AppGraph
 import com.youqu.vods.ui.components.ErrorBox
 import com.youqu.vods.ui.components.LoadingBox
 import com.youqu.vods.ui.components.PageTopBar
-import com.youqu.vods.ui.components.SourcePicker
 import com.youqu.vods.ui.components.VodCard
 import com.youqu.vods.ui.home.CategoryChip
 
@@ -51,28 +50,20 @@ fun ListScreen(
             ListViewModel(
                 AppGraph.container.repo,
                 AppGraph.container.sourceStore,
+                AppGraph.container.sourceHealth,
             )
         }
     }),
 ) {
     val sources by AppGraph.container.sourceStore.sources.collectAsStateWithLifecycle()
+    val currentId by AppGraph.container.sourceStore.currentId.collectAsStateWithLifecycle()
 
-    LaunchedEffect(sources.size) {
-        if (vm.currentSource == null) vm.refresh()
+    LaunchedEffect(currentId, sources) {
+        vm.ensure(currentId)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PageTopBar(
-            title = "列表",
-            actions = {
-                SourcePicker(
-                    sources = vm.sources,
-                    current = vm.currentSource,
-                    onSelect = { vm.selectSource(it) },
-                    onManage = onOpenSettings,
-                )
-            },
-        )
+        PageTopBar(title = "列表")
 
         when {
             vm.loading && vm.items.isEmpty() -> LoadingBox()
@@ -182,7 +173,7 @@ private fun EmptyHint(onOpenSettings: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = "还没有数据源\n\n请到「设置 → 数据源管理」添加或同步",
+            text = "还没有可用数据源\n\n请到「设置 → 数据源」里\n选择一个能正常访问的站点",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -36,12 +36,14 @@ import com.youqu.vods.ui.list.ListScreen
 import com.youqu.vods.ui.player.PlayerScreen
 import com.youqu.vods.ui.search.SearchScreen
 import com.youqu.vods.ui.settings.SettingsScreen
+import com.youqu.vods.ui.settings.SourceSelectScreen
 import com.youqu.vods.ui.update.UpdateScreen
 
 object Routes {
     const val HOME = "home"
     const val LIST = "list"
     const val SETTINGS = "settings"
+    const val SOURCE_SELECT = "source_select"
     const val SEARCH = "search"
     const val FAVORITES = "favorites"
     const val HISTORY = "history"
@@ -110,10 +112,14 @@ fun AppNav(container: AppContainer = AppGraph.container) {
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
+                    onOpenSourceSelect = { nav.navigate(Routes.SOURCE_SELECT) },
                     onOpenFavorites = { nav.navigate(Routes.FAVORITES) },
                     onOpenHistory = { nav.navigate(Routes.HISTORY) },
                     onOpenUpdate = { nav.navigate(Routes.UPDATE) },
                 )
+            }
+            composable(Routes.SOURCE_SELECT) {
+                SourceSelectScreen(onBack = { nav.popBackStack() })
             }
             composable(Routes.SEARCH) {
                 SearchScreen(
