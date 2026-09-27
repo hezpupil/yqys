@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.youqu.vods.di.AppGraph
 import com.youqu.vods.data.model.VodSource
 
 /** 自定义顶栏：避开 Material3 实验性 TopAppBar */
@@ -137,7 +138,8 @@ fun SourcePicker(
     onManage: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val enabledSources = sources.filter { it.enabled }
+    // 只展示启用且本次探测可用的源（不可用的隐藏）
+    val enabledSources = AppGraph.container.sourceHealth.usable(sources.filter { it.enabled })
     Box {
         Surface(
             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -189,7 +191,7 @@ fun SourcePicker(
     }
 }
 
-/** 网络图片（Coil），带占位与错误底色 */
+/** 网络图片（Coil + 防盗链客户端），带占位与错误底色 */
 @Composable
 fun NetImage(
     url: String,
@@ -204,6 +206,7 @@ fun NetImage(
             .size(360, 480)
             .build(),
         contentDescription = desc,
+        imageLoader = AppGraph.container.imageLoader,
         error = placeholder,
         placeholder = placeholder,
         contentScale = ContentScale.Crop,

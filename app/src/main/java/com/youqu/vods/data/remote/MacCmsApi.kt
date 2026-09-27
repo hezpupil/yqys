@@ -62,27 +62,27 @@ class MacCmsApi(client: OkHttpClient) {
         }
     }
 
-    private fun parseItems(sourceId: String, obj: JsonObject): List<VodItem> {
+    private fun parseItems(source: VodSource, obj: JsonObject): List<VodItem> {
         val arr = obj["list"] as? JsonArray ?: return emptyList()
         return arr.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
             val id = Fmt.anyStr(o["vod_id"])
             if (id.isBlank()) return@mapNotNull null
             VodItem(
-                sourceId = sourceId,
+                sourceId = source.id,
                 vodId = id,
                 name = Fmt.anyStr(o["vod_name"]),
-                pic = Fmt.anyStr(o["vod_pic"]),
+                pic = Fmt.absPicUrl(Fmt.anyStr(o["vod_pic"]), source.api),
                 remarks = Fmt.anyStr(o["vod_remarks"]),
                 typeName = Fmt.anyStr(o["type_name"]),
             )
         }
     }
 
-    private fun parsePage(sourceId: String, obj: JsonObject): PageData = PageData(
+    private fun parsePage(source: VodSource, obj: JsonObject): PageData = PageData(
         page = Fmt.anyInt(obj["page"]).coerceAtLeast(1),
         pageCount = Fmt.anyInt(obj["pagecount"]).coerceAtLeast(1),
-        items = parseItems(sourceId, obj),
+        items = parseItems(source, obj),
     )
 
     /** 分类表 + 第一页（首页加载） */
@@ -94,19 +94,19 @@ class MacCmsApi(client: OkHttpClient) {
             val tname = Fmt.anyStr(o["type_name"])
             if (tid.isBlank() || tname.isBlank()) null else Category(tid, tname)
         }.orEmpty()
-        return cats to parsePage(source.id, obj)
+        return cats to parsePage(source, obj)
     }
 
     suspend fun list(source: VodSource, typeId: String?, page: Int): PageData {
         val t = if (typeId.isNullOrBlank() || typeId == "0") "" else "&t=$typeId"
         val obj = getJson("${normalizeApi(source.api)}/?ac=list&pg=${page.coerceAtLeast(1)}$t")
-        return parsePage(source.id, obj)
+        return parsePage(source, obj)
     }
 
     suspend fun search(source: VodSource, wd: String, page: Int = 1): PageData {
         val kw = URLEncoder.encode(wd.trim(), "UTF-8")
         val obj = getJson("${normalizeApi(source.api)}/?ac=detail&wd=$kw&pg=${page.coerceAtLeast(1)}")
-        return parsePage(source.id, obj)
+        return parsePage(source, obj)
     }
 
     suspend fun detail(source: VodSource, vodId: String): VodDetail {
@@ -114,12 +114,12 @@ class MacCmsApi(client: OkHttpClient) {
         val arr = obj["list"] as? JsonArray ?: throw IOException("未找到该影片")
         val o = arr.firstOrNull() as? JsonObject ?: throw IOException("未找到该影片")
         val groups = parsePlayGroups(Fmt.anyStr(o["vod_play_from"]), Fmt.anyStr(o["vod_play_url"]))
-        if (groups.isEmpty()) throw IOException("该影片没有可播放的地址")
+        if (groups.isEmpty()) throw IOException("没有可播放的 m3u8 地址（本应用仅支持 m3u8 源）")
         return VodDetail(
             sourceId = source.id,
             vodId = vodId,
             name = Fmt.anyStr(o["vod_name"]),
-            pic = Fmt.anyStr(o["vod_pic"]),
+            pic = Fmt.absPicUrl(Fmt.anyStr(o["vod_pic"]), source.api),
             typeName = Fmt.anyStr(o["type_name"]),
             year = Fmt.anyStr(o["vod_year"]),
             area = Fmt.anyStr(o["vod_area"]),
@@ -133,6 +133,7 @@ class MacCmsApi(client: OkHttpClient) {
      * 解析 vod_play_from / vod_play_url：
      *   from: "线路A$$$线路B"
      *   url : "第1集$http://..#第2集$http://..$$$第1集$http://.."
+     * 仅保留 m3u8 播放地址，其余格式（mp4 等）播放不了，直接过滤。
      */
     fun parsePlayGroups(from: String, urls: String): List<PlayGroup> {
         val names = from.split("$$$").map { it.trim() }
@@ -143,7 +144,7 @@ class MacCmsApi(client: OkHttpClient) {
                 val name = parts[0].trim()
                 val url = parts.drop(1).joinToString("$").trim()
                 if (name.isBlank() || url.isBlank()) null else Episode(name, url)
-            }
+            }.filter { it.url.contains("m3u8", ignoreCase = true) }
             if (eps.isEmpty()) null else PlayGroup(
                 from = names.getOrNull(i)?.takeIf { it.isNotBlank() } ?: "线路${i + 1}",
                 episodes = eps,

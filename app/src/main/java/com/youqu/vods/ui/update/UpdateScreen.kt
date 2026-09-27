@@ -19,7 +19,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,15 +49,12 @@ fun updateViewModel(): UpdateViewModel = viewModel(
     },
 )
 
-/** 在线更新页：配置更新地址、检查更新、下载安装 */
+/** 在线更新页：检查更新、下载安装 */
 @Composable
 fun UpdateScreen(onBack: () -> Unit) {
     val vm = updateViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
-    val url by vm.updateUrl.collectAsStateWithLifecycle()
     val autoCheck by vm.autoCheck.collectAsStateWithLifecycle()
-
-    var urlDraft by remember(url) { mutableStateOf(url) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         PageTopBar(title = "在线更新", actions = {
@@ -92,28 +88,6 @@ fun UpdateScreen(onBack: () -> Unit) {
                 }
                 Switch(checked = autoCheck, onCheckedChange = { vm.setAutoCheck(it) })
             }
-
-            Spacer(Modifier.height(16.dp))
-            Text("更新地址（update.json）", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(
-                value = urlDraft,
-                onValueChange = { urlDraft = it },
-                placeholder = { Text("https://your-domain.com/youqu/update.json") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { vm.setUpdateUrl(urlDraft) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("保存更新地址") }
-            Text(
-                "服务端需返回 JSON：versionCode / versionName / apkUrl / changelog / size / force / md5",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
 
             Spacer(Modifier.height(16.dp))
             Button(

@@ -141,8 +141,17 @@ for dpi, size in legacy.items():
 for dpi, size in fg.items():
     d = RES / f"mipmap-{dpi}dpi"
     d.mkdir(parents=True, exist_ok=True)
-    s = scale(w, h, 4, px, size, size)
-    write_png(d / "ic_launcher_foreground.png", *s)
+    # 自适应图标画布 108dp，但启动器遮罩会裁掉外圈；把内容缩进到约 70% 并居中，
+    # 四周补透明，避免图标被遮罩裁切显示不完整
+    inner = int(size * 0.70)
+    art = scale(w, h, 4, px, inner, inner)[3]
+    canvas = bytearray(size * size * 4)  # 全透明
+    off = (size - inner) // 2
+    for y in range(inner):
+        dst = ((y + off) * size + off) * 4
+        src_i = y * inner * 4
+        canvas[dst:dst + inner * 4] = art[src_i:src_i + inner * 4]
+    write_png(d / "ic_launcher_foreground.png", size, size, 4, bytes(canvas))
 
 r, g, b = edge_color(w, h, 4, px)
 print("edge color: #%02X%02X%02X" % (r, g, b))

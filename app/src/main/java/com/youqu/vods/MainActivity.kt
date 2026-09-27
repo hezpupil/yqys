@@ -34,11 +34,12 @@ class MainActivity : ComponentActivity() {
                 val autoSync by container.settings.autoSyncSources.collectAsStateWithLifecycle()
                 val updateState by updateVm.state.collectAsStateWithLifecycle()
 
-                // 启动时：先同步远程数据源，再静默检查新版本
+                // 启动时：先同步远程数据源 → 探测各源可用性 → 再静默检查新版本
                 LaunchedEffect(Unit) {
                     if (autoSync) {
                         runCatching { container.repo.syncRemoteSources() }
                     }
+                    runCatching { container.sourceHealth.checkAll(container.sourceStore.sources.value) }
                     if (autoCheck) updateVm.check(manual = false)
                 }
 

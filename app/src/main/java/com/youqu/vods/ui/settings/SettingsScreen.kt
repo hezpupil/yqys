@@ -15,19 +15,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,20 +41,30 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.youqu.vods.di.AppGraph
 
-/** 设置页：数据源 / 收藏 / 历史 / 在线更新 / 关于 */
+/** 设置页：数据源查看/切换 / 收藏 / 历史 / 在线更新 / 关于 */
 @Composable
 fun SettingsScreen(
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenSources: () -> Unit,
     onOpenUpdate: () -> Unit,
 ) {
-    val sources by AppGraph.container.sourceStore.sources.collectAsStateWithLifecycle()
-    val currentId by AppGraph.container.sourceStore.currentId.collectAsStateWithLifecycle()
+    val container = AppGraph.container
+    val sources by container.sourceStore.sources.collectAsStateWithLifecycle()
+    val currentId by container.sourceStore.currentId.collectAsStateWithLifecycle()
+    val status by container.sourceHealth.status.collectAsStateWithLifecycle()
+    val checking by container.sourceHealth.checking.collectAsStateWithLifecycle()
     val current = sources.find { it.id == currentId } ?: sources.firstOrNull { it.enabled }
-    val remoteCount = sources.count { it.remote }
+
+    // 进入设置页自动探测数据源可用性（结果仅本次打开有效，不可用的不显示）
+    LaunchedEffect(sources) {
+        container.sourceHealth.checkAll(sources)
+    }
 
     var showAbout by remember { mutableStateOf(false) }
+
+    // 可用源 = 启用 且 未被探测判定为不可用（未探测过的默认显示）
+    val available = sources.filter { it.enabled && status[it.id] != false }
+    val hiddenCount = sources.count { it.enabled && status[it.id] == false }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -73,14 +84,60 @@ fun SettingsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // —— 数据源查看 / 更换 ——
             item {
-                Entry(
-                    icon = Icons.Default.CloudSync,
-                    title = "数据源管理",
-                    subtitle = "已配置 ${sources.size} 个（远程下发 $remoteCount 个）",
-                    onClick = onOpenSources,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        "数据源（可用 ${available.size} 个）",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (checking) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "检测中",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            items(available.size) { i ->
+                val s = available[i]
+                SourceRow(
+                    name = s.name,
+                    remarks = if (s.remote) "远程下发" else "本地",
+                    selected = s.id == current?.id,
+                    onClick = { container.sourceStore.setCurrent(s.id) },
                 )
             }
+            if (hiddenCount > 0) {
+                item {
+                    Text(
+                        "已隐藏 $hiddenCount 个不可用的数据源",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+            }
+            if (!checking && available.isEmpty()) {
+                item {
+                    Text(
+                        "暂无可用数据源，请稍后重试或联系服务端更新 sources.json",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
             item {
                 Entry(
                     icon = Icons.Default.Favorite,
@@ -100,8 +157,8 @@ fun SettingsScreen(
             item {
                 Entry(
                     icon = Icons.Default.SystemUpdate,
-                    title = "在线更新",
-                    subtitle = "检查新版本 / 配置更新地址",
+                    title = "检查更新",
+                    subtitle = "检查并安装新版本",
                     onClick = onOpenUpdate,
                 )
             }
@@ -115,7 +172,7 @@ fun SettingsScreen(
             }
             item {
                 Text(
-                    text = "友趣影视 v1.1.0 · 通用 MacCMS 客户端\n本应用不提供任何影视内容，全部数据来自你配置的数据源",
+                    text = "友趣影视 v1.2.0 · 通用 MacCMS 客户端\n本应用不提供任何影视内容，全部数据来自你配置的数据源",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -136,15 +193,62 @@ fun SettingsScreen(
             title = { Text("关于 友趣影视") },
             text = {
                 Text(
-                    "版本 1.1.0\n\n" +
+                    "版本 1.2.0\n\n" +
                         "本应用是一个通用 MacCMS(苹果CMS) V10 JSON 接口客户端，" +
-                        "本身不提供任何内容，所有影视数据均来自用户自行配置（或远程下发）的第三方数据源接口。\n\n" +
+                        "本身不提供任何内容，所有影视数据均来自远程下发的第三方数据源接口。\n\n" +
                         "接口格式：{地址}/api.php/provide/vod/?ac=list|detail\n" +
                         "请自行确认所接入内容源的合法授权。",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
         )
+    }
+}
+
+@Composable
+private fun SourceRow(
+    name: String,
+    remarks: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (remarks.isNotBlank()) {
+                    Text(
+                        remarks,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (selected) {
+                Icon(
+                    Icons.Default.CheckCircle,
+                    contentDescription = "当前使用",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
     }
 }
 
