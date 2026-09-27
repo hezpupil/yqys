@@ -6,6 +6,9 @@ val keystoreProps = Properties().apply {
 }
 val hasSigningConfig = keystorePropsFile.exists()
 
+// 版本号统一在这里改：同步决定 APK 文件名（youquys-release-<version>.apk）与 update.json
+val appVersionName = "1.1.0"
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -21,7 +24,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 19
-        versionName = "1.1.0"
+        versionName = appVersionName
     }
 
     signingConfigs {
@@ -66,6 +69,15 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+// 统一 APK 产物命名：youquys-release-<versionName>.apk / youquys-debug-<versionName>.apk
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("youquys-${variant.name}-$appVersionName.apk")
         }
     }
 }
