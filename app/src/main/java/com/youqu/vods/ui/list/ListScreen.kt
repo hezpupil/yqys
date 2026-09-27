@@ -3,17 +3,19 @@ package com.youqu.vods.ui.list
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -34,17 +36,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.youqu.vods.di.AppGraph
+import com.youqu.vods.ui.components.EmptyBox
 import com.youqu.vods.ui.components.ErrorBox
 import com.youqu.vods.ui.components.LoadingBox
 import com.youqu.vods.ui.components.PageTopBar
 import com.youqu.vods.ui.components.VodCard
-import com.youqu.vods.ui.home.CategoryChip
+import com.youqu.vods.ui.home.HomeViewModel
 
-/** 列表页：按分类浏览全站内容，支持上一页 / 下一页 */
+/** 列表页：顶部多级筛选（类型 / 年份 / 地区 / 时间排序）+ 网格 + 翻页 */
 @Composable
 fun ListScreen(
     onOpenDetail: (sourceId: String, vodId: String) -> Unit,
     onOpenSettings: () -> Unit,
+    pendingTypeId: String? = null,
+    onConsumePending: () -> Unit = {},
     vm: ListViewModel = viewModel(factory = viewModelFactory {
         initializer {
             ListViewModel(
@@ -61,6 +66,12 @@ fun ListScreen(
     LaunchedEffect(currentId, sources) {
         vm.ensure(currentId)
     }
+    LaunchedEffect(pendingTypeId) {
+        if (pendingTypeId != null) {
+            vm.applyPendingType(pendingTypeId)
+            onConsumePending()
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         PageTopBar(title = "列表")
@@ -70,35 +81,135 @@ fun ListScreen(
             vm.error != null -> ErrorBox(message = vm.error!!, onRetry = { vm.refresh() })
             vm.currentSource == null -> EmptyHint(onOpenSettings)
             else -> Column(modifier = Modifier.fillMaxSize()) {
-                CategoryRow(vm)
-                ListGrid(vm, onOpenDetail, modifier = Modifier.weight(1f))
+                FilterPanel(vm)
+                if (vm.items.isEmpty() && !vm.loading) {
+                    EmptyBox(text = "当前筛选条件下没有内容\n试试放宽年份或地区")
+                } else {
+                    ListGrid(vm, onOpenDetail, modifier = Modifier.weight(1f))
+                }
                 PagerBar(vm)
             }
         }
     }
 }
 
+/** 类型 / 年份 / 地区 / 排序 四行筛选，每行横向滚动 */
 @Composable
-private fun CategoryRow(vm: ListViewModel) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+private fun FilterPanel(vm: ListViewModel) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
     ) {
-        item {
-            CategoryChip(
-                label = "全部",
-                selected = vm.selectedCategory == null,
-                onClick = { vm.selectCategory(null) },
-            )
+        FilterRow(label = "类型") {
+            item {
+                FilterChip(
+                    label = "全部",
+                    selected = vm.selectedCategory == null,
+                    onClick = { vm.selectCategory(null) },
+                )
+            }
+            items(vm.categories, key = { it.typeId }) { c ->
+                FilterChip(
+                    label = c.typeName,
+                    selected = vm.selectedCategory == c.typeId,
+                    onClick = { vm.selectCategory(c.typeId) },
+                )
+            }
         }
-        items(vm.categories.size) { i ->
-            val c = vm.categories[i]
-            CategoryChip(
-                label = c.typeName,
-                selected = vm.selectedCategory == c.typeId,
-                onClick = { vm.selectCategory(c.typeId) },
-            )
+        FilterRow(label = "年份") {
+            item {
+                FilterChip(
+                    label = "全部",
+                    selected = vm.filter.year.isEmpty(),
+                    onClick = { vm.setYear(null) },
+                )
+            }
+            items(HomeViewModel.years()) { y ->
+                FilterChip(
+                    label = y,
+                    selected = vm.filter.year == y,
+                    onClick = { vm.setYear(y) },
+                )
+            }
         }
+        FilterRow(label = "地区") {
+            item {
+                FilterChip(
+                    label = "全部",
+                    selected = vm.filter.area.isEmpty(),
+                    onClick = { vm.setArea(null) },
+                )
+            }
+            items(HomeViewModel.AREAS) { a ->
+                FilterChip(
+                    label = a,
+                    selected = vm.filter.area == a,
+                    onClick = { vm.setArea(a) },
+                )
+            }
+        }
+        FilterRow(label = "排序") {
+            item {
+                FilterChip(
+                    label = "最新优先",
+                    selected = vm.filter.newestFirst,
+                    onClick = { vm.setNewestFirst(true) },
+                )
+            }
+            item {
+                FilterChip(
+                    label = "最早优先",
+                    selected = !vm.filter.newestFirst,
+                    onClick = { vm.setNewestFirst(false) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterRow(
+    label: String,
+    chips: LazyListScope.() -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(34.dp),
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            contentPadding = PaddingValues(horizontal = 2.dp),
+            modifier = Modifier.weight(1f),
+            content = chips,
+        )
+    }
+}
+
+@Composable
+private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
     }
 }
 
@@ -113,8 +224,7 @@ private fun ListGrid(
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier
-            .fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         items(vm.items, key = { "${it.sourceId}:${it.vodId}:${vm.page}" }) { item ->
             VodCard(
@@ -136,7 +246,7 @@ private fun PagerBar(vm: ListViewModel) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {

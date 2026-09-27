@@ -17,6 +17,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -72,6 +75,9 @@ fun AppNav(container: AppContainer = AppGraph.container) {
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = TABS.any { it.route == currentRoute }
 
+    // 首页分区「更多」→ 列表页并预选该分类
+    var pendingTypeId by remember { mutableStateOf<String?>(null) }
+
     fun openDetail(sourceId: String, vodId: String) {
         nav.navigate("detail/$sourceId/$vodId")
     }
@@ -101,6 +107,14 @@ fun AppNav(container: AppContainer = AppGraph.container) {
                 HomeScreen(
                     onOpenSearch = { nav.navigate(Routes.SEARCH) },
                     onOpenDetail = { s, v -> openDetail(s, v) },
+                    onOpenCategory = { typeId ->
+                        pendingTypeId = typeId
+                        nav.navigate(Routes.LIST) {
+                            popUpTo(Routes.HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 )
             }
@@ -108,6 +122,8 @@ fun AppNav(container: AppContainer = AppGraph.container) {
                 ListScreen(
                     onOpenDetail = { s, v -> openDetail(s, v) },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                    pendingTypeId = pendingTypeId,
+                    onConsumePending = { pendingTypeId = null },
                 )
             }
             composable(Routes.SETTINGS) {

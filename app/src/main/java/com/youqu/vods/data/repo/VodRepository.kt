@@ -1,19 +1,21 @@
 package com.youqu.vods.data.repo
 
+import com.youqu.vods.data.model.Category
 import com.youqu.vods.data.model.PageData
 import com.youqu.vods.data.model.VodDetail
+import com.youqu.vods.data.model.VodFilter
 import com.youqu.vods.data.model.VodSource
 import com.youqu.vods.data.local.SourceStore
 import com.youqu.vods.data.local.SettingsStore
-import com.youqu.vods.data.remote.MacCmsApi
 import com.youqu.vods.data.remote.RemoteSourceApi
+import com.youqu.vods.data.remote.VodApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 /** 统一数据仓库：所有请求按 sourceId 路由到对应数据源 */
 class VodRepository(
-    private val api: MacCmsApi,
+    private val api: VodApi,
     private val sourceStore: SourceStore,
     private val remoteSourceApi: RemoteSourceApi,
     private val settings: SettingsStore,
@@ -36,10 +38,15 @@ class VodRepository(
 
     fun currentSource(): VodSource? = sourceStore.current()
 
-    suspend fun home(source: VodSource) = api.home(source)
+    suspend fun categories(source: VodSource): List<Category> = api.categories(source)
 
-    suspend fun list(source: VodSource, typeId: String?, page: Int): PageData =
-        api.list(source, typeId, page)
+    suspend fun videos(
+        source: VodSource,
+        typeId: String? = null,
+        page: Int = 1,
+        filter: VodFilter = VodFilter(),
+        pageSize: Int = VodApi.DEFAULT_PAGE_SIZE,
+    ): PageData = api.videos(source, typeId, page, filter, pageSize)
 
     suspend fun detail(source: VodSource, vodId: String): VodDetail =
         api.detail(source, vodId)

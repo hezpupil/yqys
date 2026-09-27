@@ -1,6 +1,6 @@
 package com.youqu.vods.util
 
-import com.youqu.vods.data.remote.MacCmsApi
+import com.youqu.vods.data.remote.VodApi
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -55,7 +55,7 @@ private object HeaderInterceptor : Interceptor {
             "${u.protocol}://${u.host}/"
         }.getOrDefault("https://www.baidu.com/")
         val newReq = req.newBuilder()
-            .header("User-Agent", MacCmsApi.UA)
+            .header("User-Agent", VodApi.UA)
             .header("Referer", referer)
             .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
             .build()

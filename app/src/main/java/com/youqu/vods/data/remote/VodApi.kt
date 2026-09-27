@@ -5,6 +5,7 @@ import com.youqu.vods.data.model.Episode
 import com.youqu.vods.data.model.PageData
 import com.youqu.vods.data.model.PlayGroup
 import com.youqu.vods.data.model.VodDetail
+import com.youqu.vods.data.model.VodFilter
 import com.youqu.vods.data.model.VodItem
 import com.youqu.vods.data.model.VodSource
 import com.youqu.vods.util.Fmt
@@ -21,7 +22,7 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * MacCMS(苹果CMS) V10 标准 JSON 采集接口客户端。
+ * 资源站通用 JSON 采集接口客户端（兼容主流 CMS 的 provide/vod 采集协议）。
  *
  * 接口形态：
  *   {base}/?ac=list&pg=1[&t=分类id]      简略列表（含 class 分类表，但**不含封面**）
@@ -32,7 +33,7 @@ import java.util.concurrent.TimeUnit
  * 关键：ac=list 只返回 vod_id/name/type/time/remarks 等 8 个字段，没有 vod_pic，
  * 所以所有需要封面的列表都必须用 ac=videolist，ac=list 仅用于取分类表与兜底。
  */
-class MacCmsApi(client: OkHttpClient) {
+class VodApi(client: OkHttpClient) {
 
     private val http = client.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -79,6 +80,9 @@ class MacCmsApi(client: OkHttpClient) {
                 pic = Fmt.absPicUrl(pickPic(o), source.api),
                 remarks = Fmt.anyStr(o["vod_remarks"]),
                 typeName = Fmt.anyStr(o["type_name"]),
+                year = Fmt.anyStr(o["vod_year"]).trim(),
+                area = Fmt.anyStr(o["vod_area"]).trim(),
+                time = Fmt.anyStr(o["vod_time"]).trim(),
             )
         }
     }
@@ -97,45 +101,74 @@ class MacCmsApi(client: OkHttpClient) {
             val o = el as? JsonObject ?: return@mapNotNull null
             val tid = Fmt.anyStr(o["type_id"])
             val tname = Fmt.anyStr(o["type_name"])
-            if (tid.isBlank() || tname.isBlank()) null else Category(tid, tname)
+            if (tid.isBlank() || tname.isBlank()) null else Category(
+                typeId = tid,
+                typeName = tname,
+                parentId = Fmt.anyStr(o["type_pid"]).trim(),
+            )
         }.orEmpty()
 
-    private fun parsePage(source: VodSource, obj: JsonObject): PageData = PageData(
+    private fun parsePage(source: VodSource, obj: JsonObject, filter: VodFilter = VodFilter()): PageData = PageData(
         page = Fmt.anyInt(obj["page"]).coerceAtLeast(1),
         pageCount = Fmt.anyInt(obj["pagecount"]).coerceAtLeast(1),
-        items = parseItems(source, obj),
+        items = applyFilter(parseItems(source, obj), filter),
     )
 
     /**
-     * 首页：分类表 + 第一页完整数据。
-     * - 数据（含封面）优先 ac=videolist
-     * - 分类表优先从 videolist 取，取不到再单独请求 ac=list
-     * - 两者都失败才抛错
+     * 本地兜底筛选+排序：并非所有站点都支持 year/area/by 参数，
+     * 所以服务端参数尽力传、本地再按返回字段精筛一次。
      */
-    suspend fun home(source: VodSource): Pair<List<Category>, PageData> {
-        val base = normalizeApi(source.api)
-        val full = runCatching { getJson("$base/?ac=videolist&pg=1") }.getOrNull()
-        val brief = if (full == null || parseCategories(full).isEmpty()) {
-            runCatching { getJson("$base/?ac=list&pg=1") }.getOrNull()
-        } else {
-            null
+    private fun applyFilter(items: List<VodItem>, f: VodFilter): List<VodItem> {
+        var out = items
+        if (f.year == YEAR_OLDER) {
+            out = out.filter { it.yearInt in 1..OLDER_THAN }
+        } else if (f.year.isNotBlank()) {
+            out = out.filter { it.year == f.year }
         }
-        val cats = full?.let(::parseCategories)?.takeIf { it.isNotEmpty() }
-            ?: brief?.let(::parseCategories).orEmpty()
-        val page = full?.let { parsePage(source, it) }
-            ?: brief?.let { parsePage(source, it) }
-            ?: throw IOException("数据源暂时不可用，请到设置里更换数据源")
-        return cats to page
+        if (f.area.isNotBlank()) {
+            val a = f.area
+            out = out.filter { it.area.contains(a) || a.contains(it.area) }
+        }
+        return if (f.newestFirst) out.sortedByDescending { it.time } else out.sortedBy { it.time }
     }
 
-    /** 列表：优先 ac=videolist（带封面），失败兜底 ac=list */
-    suspend fun list(source: VodSource, typeId: String?, page: Int): PageData {
-        val t = if (typeId.isNullOrBlank() || typeId == "0") "" else "&t=$typeId"
-        val p = page.coerceAtLeast(1)
+    /** 分类表：优先 videolist 里的 class，取不到再请求 ac=list */
+    suspend fun categories(source: VodSource): List<Category> {
         val base = normalizeApi(source.api)
-        val full = runCatching { getJson("$base/?ac=videolist&pg=$p$t") }.getOrNull()
-        if (full != null) return parsePage(source, full)
-        return parsePage(source, getJson("$base/?ac=list&pg=$p$t"))
+        val full = runCatching { getJson("$base/?ac=videolist&pg=1&pagesize=1") }.getOrNull()
+        full?.let(::parseCategories)?.takeIf { it.isNotEmpty() }?.let { return it }
+        val brief = runCatching { getJson("$base/?ac=list&pg=1") }.getOrNull()
+        return brief?.let(::parseCategories).orEmpty()
+    }
+
+    /**
+     * 视频列表：优先 ac=videolist（带封面），失败兜底 ac=list。
+     * @param typeId 分类 id；@param filter 年份/地区/时间排序；@param pageSize 期望条数
+     */
+    suspend fun videos(
+        source: VodSource,
+        typeId: String?,
+        page: Int = 1,
+        filter: VodFilter = VodFilter(),
+        pageSize: Int = DEFAULT_PAGE_SIZE,
+    ): PageData {
+        val base = normalizeApi(source.api)
+        val query = buildQuery(page, typeId, filter, pageSize)
+        val full = runCatching { getJson("$base/?ac=videolist&$query") }.getOrNull()
+        if (full != null) return parsePage(source, full, filter)
+        return parsePage(source, getJson("$base/?ac=list&$query"), filter)
+    }
+
+    private fun buildQuery(page: Int, typeId: String?, filter: VodFilter, pageSize: Int): String {
+        val sb = StringBuilder("pg=${page.coerceAtLeast(1)}")
+        if (!typeId.isNullOrBlank() && typeId != "0") sb.append("&t=$typeId")
+        if (pageSize > 0 && pageSize != DEFAULT_PAGE_SIZE) sb.append("&pagesize=$pageSize")
+        if (filter.year.isNotBlank() && filter.year != YEAR_OLDER) {
+            sb.append("&year=").append(filter.year)
+        }
+        if (filter.area.isNotBlank()) sb.append("&area=").append(URLEncoder.encode(filter.area, "UTF-8"))
+        sb.append("&by=time&order=").append(if (filter.newestFirst) "desc" else "asc")
+        return sb.toString()
     }
 
     /** 搜索：优先 ac=videolist&wd=，失败兜底 ac=detail&wd= */
@@ -198,5 +231,10 @@ class MacCmsApi(client: OkHttpClient) {
         private val PIC_KEYS = listOf(
             "vod_pic", "vod_pic_thumb", "vod_pic_slide", "vod_pic_screenshot", "pic", "pic_url",
         )
+
+        const val DEFAULT_PAGE_SIZE = 20
+        /** 年份筛选里的「更早」标记值 */
+        const val YEAR_OLDER = "更早"
+        const val OLDER_THAN = 2016
     }
 }

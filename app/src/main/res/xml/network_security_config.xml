@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- MacCMS 数据源多为 http 明文接口，允许明文流量 -->
+    <!-- 资源站多为 http 明文接口，允许明文流量 -->
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

@@ -2,7 +2,7 @@ package com.youqu.vods.data.model
 
 import kotlinx.serialization.Serializable
 
-/** 一个 MacCMS 数据源配置；remote=true 表示由远程 sources.json 下发 */
+/** 一个资源站数据源配置；remote=true 表示由远程 sources.json 下发 */
 @Serializable
 data class VodSource(
     val id: String,
@@ -22,13 +22,29 @@ data class VodItem(
     val pic: String,
     val remarks: String,
     val typeName: String = "",
-)
+    val year: String = "",
+    val area: String = "",
+    /** 更新时间（yyyy-MM-dd HH:mm:ss），用于「最新」排序 */
+    val time: String = "",
+) {
+    val yearInt: Int get() = year.trim().take(4).toIntOrNull() ?: 0
+}
 
 /** 分类 */
 data class Category(
     val typeId: String,
     val typeName: String,
+    val parentId: String = "",
 )
+
+/** 列表页筛选条件（年份 / 地区 / 时间排序） */
+data class VodFilter(
+    val year: String = "",
+    val area: String = "",
+    val newestFirst: Boolean = true,
+) {
+    val active: Boolean get() = year.isNotBlank() || area.isNotBlank() || !newestFirst
+}
 
 /** 单集 */
 data class Episode(

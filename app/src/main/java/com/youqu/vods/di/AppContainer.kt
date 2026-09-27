@@ -7,7 +7,7 @@ import com.youqu.vods.data.local.FavoriteStore
 import com.youqu.vods.data.local.HistoryStore
 import com.youqu.vods.data.local.SettingsStore
 import com.youqu.vods.data.local.SourceStore
-import com.youqu.vods.data.remote.MacCmsApi
+import com.youqu.vods.data.remote.VodApi
 import com.youqu.vods.data.remote.RemoteSourceApi
 import com.youqu.vods.data.repo.SourceHealth
 import com.youqu.vods.data.repo.VodRepository
@@ -28,7 +28,7 @@ object AppGraph {
 /** 手写依赖容器（不用 Hilt，降低 AGP 9 下的构建风险） */
 class AppContainer(context: Context) {
     val okHttp = OkHttpClient()
-    val api = MacCmsApi(okHttp)
+    val api = VodApi(okHttp)
     val remoteSourceApi = RemoteSourceApi(okHttp)
     val sourceStore = SourceStore(context)
     val favoriteStore = FavoriteStore(context)

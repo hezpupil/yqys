@@ -1,7 +1,7 @@
 package com.youqu.vods.data.repo
 
 import com.youqu.vods.data.model.VodSource
-import com.youqu.vods.data.remote.MacCmsApi
+import com.youqu.vods.data.remote.VodApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * 结果只保存在内存（StateFlow），不落盘 —— 「仅供本次打开」有效；
  * 下次启动会重新检测。
  */
-class SourceHealth(private val api: MacCmsApi) {
+class SourceHealth(private val api: VodApi) {
 
     private val _status = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val status: StateFlow<Map<String, Boolean>> = _status.asStateFlow()
@@ -32,7 +32,7 @@ class SourceHealth(private val api: MacCmsApi) {
                 sources.filter { it.enabled }.map { s ->
                     async {
                         val ok = runCatching {
-                            api.list(s, null, 1).items.isNotEmpty()
+                            api.videos(s, null, 1).items.isNotEmpty()
                         }.getOrDefault(false)
                         _status.value = _status.value + (s.id to ok)
                     }

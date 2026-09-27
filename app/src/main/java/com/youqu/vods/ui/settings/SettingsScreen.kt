@@ -130,7 +130,7 @@ fun SettingsScreen(
             }
             item {
                 Text(
-                    text = "友趣影视 v1.3.0 · 通用 MacCMS 客户端\n本应用不提供任何影视内容，全部数据来自你配置的数据源",
+                    text = "友趣影视 v1.4.0 · 通用影视聚合客户端\n本应用不提供任何影视内容，全部数据来自你配置的数据源",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -151,10 +151,9 @@ fun SettingsScreen(
             title = { Text("关于 友趣影视") },
             text = {
                 Text(
-                    "版本 1.3.0\n\n" +
-                        "本应用是一个通用 MacCMS(苹果CMS) V10 JSON 接口客户端，" +
-                        "本身不提供任何内容，所有影视数据均来自远程下发的第三方数据源接口。\n\n" +
-                        "接口格式：{地址}/api.php/provide/vod/?ac=videolist|detail\n" +
+                    "版本 1.4.0\n\n" +
+                        "本应用是一个通用影视聚合客户端，" +
+                        "本身不提供任何内容，所有影视数据均来自远程下发的第三方资源站接口。\n\n" +
                         "请自行确认所接入内容源的合法授权。",
                     style = MaterialTheme.typography.bodyMedium,
                 )

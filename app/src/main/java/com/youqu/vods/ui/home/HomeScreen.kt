@@ -3,18 +3,15 @@ package com.youqu.vods.ui.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -25,9 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -36,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.youqu.vods.di.AppGraph
+import com.youqu.vods.ui.components.EmptyBox
 import com.youqu.vods.ui.components.ErrorBox
 import com.youqu.vods.ui.components.LoadingBox
 import com.youqu.vods.ui.components.PageTopBar
@@ -45,6 +41,7 @@ import com.youqu.vods.ui.components.VodCard
 fun HomeScreen(
     onOpenSearch: () -> Unit,
     onOpenDetail: (sourceId: String, vodId: String) -> Unit,
+    onOpenCategory: (typeId: String) -> Unit,
     onOpenSettings: () -> Unit,
     vm: HomeViewModel = viewModel(factory = viewModelFactory {
         initializer {
@@ -78,56 +75,47 @@ fun HomeScreen(
             vm.loading -> LoadingBox()
             vm.error != null -> ErrorBox(message = vm.error!!, onRetry = { vm.refresh() })
             vm.currentSource == null -> EmptySources(onOpenSettings)
-            vm.items.isEmpty() -> LoadingBox(text = "该数据源暂无内容")
-            else -> HomeGrid(vm = vm, onOpenDetail = onOpenDetail)
+            vm.sections.isEmpty() -> EmptyBox(text = "该站点暂无内容")
+            else -> SectionList(
+                sections = vm.sections,
+                onOpenDetail = onOpenDetail,
+                onOpenCategory = onOpenCategory,
+            )
         }
     }
 }
 
+/** 电影 / 电视剧 / 综艺 / 动漫 四个分区，每区最新 8 条 */
 @Composable
-private fun HomeGrid(vm: HomeViewModel, onOpenDetail: (String, String) -> Unit) {
-    val gridState = rememberLazyGridState()
-
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val info = gridState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= info.totalItemsCount - 6
-        }
-    }
-    LaunchedEffect(shouldLoadMore, vm.page, vm.pageCount) {
-        if (shouldLoadMore && vm.page < vm.pageCount) vm.loadMore()
-    }
-
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 105.dp),
-        state = gridState,
-        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+private fun SectionList(
+    sections: List<HomeSection>,
+    onOpenDetail: (String, String) -> Unit,
+    onOpenCategory: (String) -> Unit,
+) {
+    LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            CategoryChips(vm)
-        }
-        items(vm.items, key = { "${it.sourceId}:${it.vodId}" }) { item ->
-            VodCard(
-                name = item.name,
-                pic = item.pic,
-                remarks = item.remarks,
-                onClick = { onOpenDetail(item.sourceId, item.vodId) },
-            )
-        }
-        if (vm.loadingMore) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                    Text("加载中…", style = MaterialTheme.typography.bodySmall)
-                }
+        sections.forEach { sec ->
+            item(key = "head_${sec.title}") {
+                SectionHeader(sec = sec, onOpenCategory = onOpenCategory)
             }
-        } else if (vm.page >= vm.pageCount && vm.items.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                    Text("没有更多了", style = MaterialTheme.typography.bodySmall)
+            val rows = sec.items.chunked(3)
+            items(rows.size, key = { "row_${sec.title}_$it" }) { ri ->
+                Row(modifier = Modifier.padding(horizontal = 6.dp)) {
+                    rows[ri].forEach { item ->
+                        VodCard(
+                            name = item.name,
+                            pic = item.pic,
+                            remarks = item.remarks,
+                            onClick = { onOpenDetail(item.sourceId, item.vodId) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(3 - rows[ri].size) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -135,45 +123,30 @@ private fun HomeGrid(vm: HomeViewModel, onOpenDetail: (String, String) -> Unit) 
 }
 
 @Composable
-private fun CategoryChips(vm: HomeViewModel) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-    ) {
-        item {
-            CategoryChip(
-                label = "全部",
-                selected = vm.selectedCategory == null,
-                onClick = { vm.selectCategory(null) },
-            )
-        }
-        items(vm.categories.size) { i ->
-            val c = vm.categories[i]
-            CategoryChip(
-                label = c.typeName,
-                selected = vm.selectedCategory == c.typeId,
-                onClick = { vm.selectCategory(c.typeId) },
-            )
-        }
-    }
-}
-
-@Composable
-fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        color = bg,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.clickable(onClick = onClick),
+private fun SectionHeader(sec: HomeSection, onOpenCategory: (String) -> Unit) {
+    val tid = sec.typeId
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = label,
-            color = fg,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            text = sec.title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
         )
+        if (tid != null) {
+            Text(
+                text = "更多 ›",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clickable { onOpenCategory(tid) }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 
