@@ -1,6 +1,7 @@
-package com.youqu.vods.ui.mine
+package com.youqu.vods.ui.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
@@ -33,39 +35,95 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.youqu.vods.di.AppGraph
 
+/** 设置页：数据源 / 收藏 / 历史 / 在线更新 / 关于 */
 @Composable
-fun MineScreen(
+fun SettingsScreen(
     onOpenFavorites: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSources: () -> Unit,
     onOpenUpdate: () -> Unit,
 ) {
     val sources by AppGraph.container.sourceStore.sources.collectAsStateWithLifecycle()
+    val currentId by AppGraph.container.sourceStore.currentId.collectAsStateWithLifecycle()
+    val current = sources.find { it.id == currentId } ?: sources.firstOrNull { it.enabled }
+    val remoteCount = sources.count { it.remote }
+
     var showAbout by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 48.dp, bottom = 16.dp, start = 20.dp),
+                .padding(top = 40.dp, bottom = 8.dp, start = 20.dp, end = 20.dp),
         ) {
-            Text("我的", style = MaterialTheme.typography.headlineMedium)
+            Text("设置", style = MaterialTheme.typography.headlineMedium)
             Text(
-                text = "已配置 ${sources.size} 个数据源（启用 ${sources.count { it.enabled }} 个）",
+                text = "当前数据源：${current?.name ?: "未选择"}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp)) {
-            item { Entry(Icons.Default.Favorite, "我的收藏", null, onOpenFavorites) }
-            item { Entry(Icons.Default.History, "观看历史", null, onOpenHistory) }
-            item { Entry(Icons.Default.Dns, "数据源管理", "添加 / 编辑 / 启停 MacCMS 接口", onOpenSources) }
-            item { Entry(Icons.Default.SystemUpdate, "在线更新", "检查新版本 / 配置更新地址", onOpenUpdate) }
-            item { Entry(Icons.Default.Info, "关于", null) { showAbout = true } }
+
+        LazyColumn(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item {
+                Entry(
+                    icon = Icons.Default.CloudSync,
+                    title = "数据源管理",
+                    subtitle = "已配置 ${sources.size} 个（远程下发 $remoteCount 个）",
+                    onClick = onOpenSources,
+                )
+            }
+            item {
+                Entry(
+                    icon = Icons.Default.Favorite,
+                    title = "我的收藏",
+                    subtitle = null,
+                    onClick = onOpenFavorites,
+                )
+            }
+            item {
+                Entry(
+                    icon = Icons.Default.History,
+                    title = "观看历史",
+                    subtitle = null,
+                    onClick = onOpenHistory,
+                )
+            }
+            item {
+                Entry(
+                    icon = Icons.Default.SystemUpdate,
+                    title = "在线更新",
+                    subtitle = "检查新版本 / 配置更新地址",
+                    onClick = onOpenUpdate,
+                )
+            }
+            item {
+                Entry(
+                    icon = Icons.Default.Info,
+                    title = "关于",
+                    subtitle = null,
+                    onClick = { showAbout = true },
+                )
+            }
+            item {
+                Text(
+                    text = "友趣影视 v1.1.0 · 通用 MacCMS 客户端\n本应用不提供任何影视内容，全部数据来自你配置的数据源",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                )
+            }
         }
     }
 
@@ -80,7 +138,7 @@ fun MineScreen(
                 Text(
                     "版本 1.1.0\n\n" +
                         "本应用是一个通用 MacCMS(苹果CMS) V10 JSON 接口客户端，" +
-                        "本身不提供任何内容，所有影视数据均来自用户自行配置的第三方数据源接口。\n\n" +
+                        "本身不提供任何内容，所有影视数据均来自用户自行配置（或远程下发）的第三方数据源接口。\n\n" +
                         "接口格式：{地址}/api.php/provide/vod/?ac=list|detail\n" +
                         "请自行确认所接入内容源的合法授权。",
                     style = MaterialTheme.typography.bodyMedium,
@@ -94,10 +152,9 @@ fun MineScreen(
 private fun Entry(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp)
             .clickable(onClick = onClick),
     ) {
         Row(

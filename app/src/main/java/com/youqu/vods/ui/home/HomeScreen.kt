@@ -1,28 +1,23 @@
 package com.youqu.vods.ui.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,12 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -45,14 +39,14 @@ import com.youqu.vods.di.AppGraph
 import com.youqu.vods.ui.components.ErrorBox
 import com.youqu.vods.ui.components.LoadingBox
 import com.youqu.vods.ui.components.PageTopBar
+import com.youqu.vods.ui.components.SourcePicker
 import com.youqu.vods.ui.components.VodCard
 
 @Composable
 fun HomeScreen(
     onOpenSearch: () -> Unit,
-    onOpenMine: () -> Unit,
     onOpenDetail: (sourceId: String, vodId: String) -> Unit,
-    onOpenSources: () -> Unit,
+    onOpenSettings: () -> Unit,
     vm: HomeViewModel = viewModel(factory = viewModelFactory {
         initializer {
             HomeViewModel(
@@ -62,88 +56,43 @@ fun HomeScreen(
         }
     }),
 ) {
+    val sources by AppGraph.container.sourceStore.sources.collectAsStateWithLifecycle()
+
+    // 远程数据源同步完成后，若首页还没有源则自动重新加载
+    LaunchedEffect(sources.size) {
+        if (vm.currentSource == null) vm.refresh()
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        HomeTopBar(
-            vm = vm,
-            onOpenSearch = onOpenSearch,
-            onOpenMine = onOpenMine,
+        PageTopBar(
+            title = "友趣影视",
+            actions = {
+                SourcePicker(
+                    sources = vm.sources,
+                    current = vm.currentSource,
+                    onSelect = { vm.selectSource(it) },
+                    onManage = onOpenSettings,
+                )
+                IconButton(onClick = onOpenSearch) {
+                    Icon(Icons.Default.Search, contentDescription = "搜索")
+                }
+            },
         )
 
         when {
             vm.loading -> LoadingBox()
             vm.error != null -> ErrorBox(message = vm.error!!, onRetry = { vm.refresh() })
-            vm.items.isEmpty() -> EmptySources(onOpenSources)
+            vm.currentSource == null -> EmptySources(onOpenSettings)
+            vm.items.isEmpty() -> LoadingBox(text = "该数据源暂无内容")
             else -> HomeGrid(vm = vm, onOpenDetail = onOpenDetail)
         }
     }
 }
 
 @Composable
-private fun HomeTopBar(vm: HomeViewModel, onOpenSearch: () -> Unit, onOpenMine: () -> Unit) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val enabledSources = vm.sources.filter { it.enabled }
-    PageTopBar(
-        title = "友趣影视",
-        actions = {
-            Box {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.clickable { menuOpen = true },
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = vm.currentSource?.name ?: "选择数据源",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    if (enabledSources.isEmpty()) {
-                        DropdownMenuItem(
-                            text = { Text("暂无数据源，去添加") },
-                            onClick = {
-                                menuOpen = false
-                                onOpenMine()
-                            },
-                        )
-                    }
-                    enabledSources.forEach { s ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = s.name + if (s.id == vm.currentSource?.id) " ✓" else "",
-                                )
-                            },
-                            onClick = {
-                                menuOpen = false
-                                if (s.id != vm.currentSource?.id) {
-                                    vm.selectSource(s.id)
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-            IconButton(onClick = onOpenSearch) {
-                Icon(Icons.Default.Search, contentDescription = "搜索")
-            }
-            IconButton(onClick = onOpenMine) {
-                Icon(Icons.Default.AccountCircle, contentDescription = "我的")
-            }
-        },
-    )
-}
-
-@Composable
 private fun HomeGrid(vm: HomeViewModel, onOpenDetail: (String, String) -> Unit) {
     val gridState = rememberLazyGridState()
 
-    // 滚动接近底部时自动加载下一页
     val shouldLoadMore by remember {
         derivedStateOf {
             val info = gridState.layoutInfo
@@ -158,9 +107,9 @@ private fun HomeGrid(vm: HomeViewModel, onOpenDetail: (String, String) -> Unit) 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 105.dp),
         state = gridState,
-        contentPadding = PaddingValues(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -192,7 +141,10 @@ private fun HomeGrid(vm: HomeViewModel, onOpenDetail: (String, String) -> Unit) 
 
 @Composable
 private fun CategoryChips(vm: HomeViewModel) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+    ) {
         item {
             CategoryChip(
                 label = "全部",
@@ -212,7 +164,7 @@ private fun CategoryChips(vm: HomeViewModel) {
 }
 
 @Composable
-private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
+fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
     val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
@@ -225,39 +177,38 @@ private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) 
             color = fg,
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
         )
     }
 }
 
 @Composable
-private fun EmptySources(onOpenSources: () -> Unit) {
+private fun EmptySources(onOpenSettings: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = "还没有数据源\n\n请先到「我的 → 数据源管理」添加 MacCMS 接口地址\n例如：http://caiji.example.com/api.php/provide/vod",
+            text = "还没有数据源\n\n可到「设置 → 数据源管理」手动添加，\n或在数据源管理里从远程地址同步",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Surface(
             color = MaterialTheme.colorScheme.primary,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier
                 .padding(top = 20.dp)
-                .clickable(onClick = onOpenSources),
+                .clickable(onClick = onOpenSettings),
         ) {
             Text(
-                text = "去添加数据源",
+                text = "去设置",
                 color = MaterialTheme.colorScheme.onPrimary,
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
             )
         }
     }

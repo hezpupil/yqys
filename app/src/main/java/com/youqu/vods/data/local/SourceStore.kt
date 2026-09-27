@@ -76,6 +76,48 @@ class SourceStore(context: Context) {
 
     fun byId(id: String): VodSource? = _sources.value.find { it.id == id }
 
+    /**
+     * 合并远程下发的数据源：
+     * - 本地手动添加的源（remote=false）原样保留
+     * - 远程源按 remoteKey 增量更新（保留用户对该源的启停选择）
+     * - 服务端已下线的远程源自动移除
+     * @return Pair(新增数量, 更新数量)
+     */
+    fun mergeRemote(remote: List<VodSource>): Pair<Int, Int> {
+        val local = _sources.value.filterNot { it.remote }
+        val oldRemote = _sources.value.filter { it.remote }
+        val oldMap = oldRemote.associateBy { it.remoteKey }
+        val newKeys = remote.map { it.remoteKey }.toSet()
+
+        var added = 0
+        var updated = 0
+        val merged = remote.map { r ->
+            val old = oldMap[r.remoteKey]
+            when {
+                old == null -> {
+                    added++
+                    r
+                }
+                old.api != r.api || old.name != r.name -> {
+                    updated++
+                    r.copy(enabled = old.enabled)
+                }
+                else -> old
+            }
+        }
+
+        val result = local + merged
+        _sources.value = result
+
+        if (_currentId.value == null || result.none { it.id == _currentId.value }) {
+            _currentId.value = result.firstOrNull { it.enabled }?.id ?: result.firstOrNull()?.id
+        }
+        persist()
+        return added to updated
+    }
+
+    fun remoteCount(): Int = _sources.value.count { it.remote }
+
     companion object {
         private const val KEY_LIST = "list"
         private const val KEY_CURRENT = "current"

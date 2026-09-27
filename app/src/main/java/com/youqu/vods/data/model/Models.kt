@@ -2,13 +2,16 @@ package com.youqu.vods.data.model
 
 import kotlinx.serialization.Serializable
 
-/** 一个 MacCMS 数据源配置 */
+/** 一个 MacCMS 数据源配置；remote=true 表示由远程 sources.json 下发 */
 @Serializable
 data class VodSource(
     val id: String,
     val name: String,
     val api: String,
     val enabled: Boolean = true,
+    val remote: Boolean = false,
+    /** 远程源的唯一键（服务端 id 或接口地址），用于增量合并去重 */
+    val remoteKey: String = "",
 )
 
 /** 列表条目（封面卡片） */

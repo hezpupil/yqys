@@ -26,6 +26,30 @@ class SettingsStore(context: Context) {
     private val _lastCheckAt = MutableStateFlow(prefs.getLong(KEY_LAST_CHECK, 0L))
     val lastCheckAt: StateFlow<Long> = _lastCheckAt.asStateFlow()
 
+    private val _sourcesUrl = MutableStateFlow(prefs.getString(KEY_SOURCES_URL, DEFAULT_SOURCES_URL).orEmpty())
+    val sourcesUrl: StateFlow<String> = _sourcesUrl.asStateFlow()
+
+    private val _autoSyncSources = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SYNC, true))
+    val autoSyncSources: StateFlow<Boolean> = _autoSyncSources.asStateFlow()
+
+    private val _lastSyncAt = MutableStateFlow(prefs.getLong(KEY_LAST_SYNC, 0L))
+    val lastSyncAt: StateFlow<Long> = _lastSyncAt.asStateFlow()
+
+    fun setSourcesUrl(url: String) {
+        _sourcesUrl.value = url.trim()
+        prefs.edit().putString(KEY_SOURCES_URL, _sourcesUrl.value).apply()
+    }
+
+    fun setAutoSyncSources(enabled: Boolean) {
+        _autoSyncSources.value = enabled
+        prefs.edit().putBoolean(KEY_AUTO_SYNC, enabled).apply()
+    }
+
+    fun markSynced(now: Long = System.currentTimeMillis()) {
+        _lastSyncAt.value = now
+        prefs.edit().putLong(KEY_LAST_SYNC, now).apply()
+    }
+
     fun setUpdateUrl(url: String) {
         _updateUrl.value = url.trim()
         prefs.edit().putString(KEY_URL, _updateUrl.value).apply()
@@ -47,12 +71,18 @@ class SettingsStore(context: Context) {
     }
 
     companion object {
-        /** 默认留空：请在「我的 → 在线更新」里填写自己的 update.json 地址 */
-        const val DEFAULT_UPDATE_URL = ""
+        /** 默认在线更新地址 */
+        const val DEFAULT_UPDATE_URL = "https://apps.91nb.lol/update.json"
+
+        /** 默认远程数据源地址 */
+        const val DEFAULT_SOURCES_URL = "https://apps.91nb.lol/sources.json"
 
         private const val KEY_URL = "update_url"
         private const val KEY_AUTO_CHECK = "auto_check"
         private const val KEY_IGNORED = "ignored_version"
         private const val KEY_LAST_CHECK = "last_check_at"
+        private const val KEY_SOURCES_URL = "sources_url"
+        private const val KEY_AUTO_SYNC = "auto_sync_sources"
+        private const val KEY_LAST_SYNC = "last_sync_at"
     }
 }

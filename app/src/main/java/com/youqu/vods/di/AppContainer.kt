@@ -6,6 +6,7 @@ import com.youqu.vods.data.local.HistoryStore
 import com.youqu.vods.data.local.SourceStore
 import com.youqu.vods.data.local.SettingsStore
 import com.youqu.vods.data.remote.MacCmsApi
+import com.youqu.vods.data.remote.RemoteSourceApi
 import com.youqu.vods.data.repo.VodRepository
 import com.youqu.vods.data.update.AppUpdater
 import okhttp3.OkHttpClient
@@ -24,10 +25,11 @@ object AppGraph {
 class AppContainer(context: Context) {
     val okHttp = OkHttpClient()
     val api = MacCmsApi(okHttp)
+    val remoteSourceApi = RemoteSourceApi(okHttp)
     val sourceStore = SourceStore(context)
     val favoriteStore = FavoriteStore(context)
     val historyStore = HistoryStore(context)
     val settings = SettingsStore(context)
     val updater = AppUpdater(context, okHttp)
-    val repo = VodRepository(api, sourceStore)
+    val repo = VodRepository(api, sourceStore, remoteSourceApi, settings)
 }

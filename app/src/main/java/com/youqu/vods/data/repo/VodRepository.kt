@@ -4,7 +4,9 @@ import com.youqu.vods.data.model.PageData
 import com.youqu.vods.data.model.VodDetail
 import com.youqu.vods.data.model.VodSource
 import com.youqu.vods.data.local.SourceStore
+import com.youqu.vods.data.local.SettingsStore
 import com.youqu.vods.data.remote.MacCmsApi
+import com.youqu.vods.data.remote.RemoteSourceApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -13,8 +15,21 @@ import kotlinx.coroutines.coroutineScope
 class VodRepository(
     private val api: MacCmsApi,
     private val sourceStore: SourceStore,
+    private val remoteSourceApi: RemoteSourceApi,
+    private val settings: SettingsStore,
 ) {
 
+    /**
+     * 从远程地址同步数据源配置，返回 Pair(新增, 更新)。
+     * 失败时抛出异常，由调用方决定是否提示。
+     */
+    suspend fun syncRemoteSources(url: String = settings.sourcesUrl.value): Pair<Int, Int> {
+        val remote = remoteSourceApi.fetch(url)
+        if (remote.isEmpty()) throw java.io.IOException("远程数据源列表为空")
+        val diff = sourceStore.mergeRemote(remote)
+        settings.markSynced()
+        return diff
+    }
     fun source(id: String): VodSource? = sourceStore.byId(id)
 
     fun allSources(): List<VodSource> = sourceStore.sources.value

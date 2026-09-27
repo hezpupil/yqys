@@ -22,22 +22,27 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             YouQuTheme {
+                val container = AppGraph.container
                 val updateVm: UpdateViewModel = viewModel(
                     factory = viewModelFactory {
                         initializer {
-                            UpdateViewModel(AppGraph.container.updater, AppGraph.container.settings)
+                            UpdateViewModel(container.updater, container.settings)
                         }
                     },
                 )
                 val autoCheck by updateVm.autoCheck.collectAsStateWithLifecycle()
+                val autoSync by container.settings.autoSyncSources.collectAsStateWithLifecycle()
                 val updateState by updateVm.state.collectAsStateWithLifecycle()
 
-                // 启动时静默检查一次远程更新
+                // 启动时：先同步远程数据源，再静默检查新版本
                 LaunchedEffect(Unit) {
+                    if (autoSync) {
+                        runCatching { container.repo.syncRemoteSources() }
+                    }
                     if (autoCheck) updateVm.check(manual = false)
                 }
 
-                AppNav(AppGraph.container)
+                AppNav(container)
 
                 if (updateState.pendingDialog) {
                     UpdateDialog(updateVm)
