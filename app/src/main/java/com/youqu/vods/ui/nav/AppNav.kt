@@ -148,7 +148,11 @@ fun AppNav(container: AppContainer = AppGraph.container) {
                 FavoritesScreen(onBack = { nav.popBackStack() }, onOpenDetail = { s, v -> openDetail(s, v) })
             }
             composable(Routes.HISTORY) {
-                HistoryScreen(onBack = { nav.popBackStack() }, onOpenDetail = { s, v -> openDetail(s, v) })
+                HistoryScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenDetail = { s, v -> openDetail(s, v) },
+                    onResume = { s, v, g, e -> nav.navigate("player/$s/$v/$g/$e") },
+                )
             }
             composable(Routes.UPDATE) {
                 UpdateScreen(onBack = { nav.popBackStack() })

@@ -36,6 +36,10 @@ class SettingsStore(context: Context) {
     private val _autoSyncSources = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SYNC, true))
     val autoSyncSources: StateFlow<Boolean> = _autoSyncSources.asStateFlow()
 
+    /** 播放内核：0 = IJKPlayer（FFmpeg），1 = ExoPlayer */
+    private val _playerEngine = MutableStateFlow(prefs.getInt(KEY_PLAYER_ENGINE, 0))
+    val playerEngine: StateFlow<Int> = _playerEngine.asStateFlow()
+
     private val _lastSyncAt = MutableStateFlow(prefs.getLong(KEY_LAST_SYNC, 0L))
     val lastSyncAt: StateFlow<Long> = _lastSyncAt.asStateFlow()
 
@@ -80,6 +84,11 @@ class SettingsStore(context: Context) {
         setPendingUpdate(0)
     }
 
+    fun setPlayerEngine(code: Int) {
+        _playerEngine.value = code
+        prefs.edit().putInt(KEY_PLAYER_ENGINE, code).apply()
+    }
+
     fun markChecked(now: Long = System.currentTimeMillis()) {
         _lastCheckAt.value = now
         prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
@@ -99,6 +108,7 @@ class SettingsStore(context: Context) {
         private const val KEY_LAST_CHECK = "last_check_at"
         private const val KEY_SOURCES_URL = "sources_url"
         private const val KEY_AUTO_SYNC = "auto_sync_sources"
+        private const val KEY_PLAYER_ENGINE = "player_engine"
         private const val KEY_LAST_SYNC = "last_sync_at"
     }
 }

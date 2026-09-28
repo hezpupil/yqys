@@ -7,7 +7,7 @@ val keystoreProps = Properties().apply {
 val hasSigningConfig = keystorePropsFile.exists()
 
 // 版本号统一在这里改：同步决定 APK 文件名（youquys-release-<version>.apk）与 update.json
-val appVersionName = "1.6.0"
+val appVersionName = "1.7.0"
 
 plugins {
     alias(libs.plugins.android.application)
@@ -23,7 +23,7 @@ android {
         applicationId = "com.youqu.vods"
         minSdk = 26
         targetSdk = 37
-        versionCode = 24
+        versionCode = 25
         versionName = appVersionName
     }
 
@@ -102,6 +102,11 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui)
+
+    // IJKPlayer（FFmpeg 内核），ExoPlayer 作为失败回退
+    implementation(libs.ijk.java)
+    implementation(libs.ijk.arm64)
+    implementation(libs.ijk.armv7a)
 
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)

@@ -79,7 +79,12 @@ fun FavoritesScreen(onBack: () -> Unit, onOpenDetail: (String, String) -> Unit) 
 
 /** 观看历史 */
 @Composable
-fun HistoryScreen(onBack: () -> Unit, onOpenDetail: (String, String) -> Unit) {
+fun HistoryScreen(
+    onBack: () -> Unit,
+    onOpenDetail: (String, String) -> Unit,
+    /** 续播：直接进播放页，并带上历史里记录的线路/集数，从上次位置继续 */
+    onResume: (sourceId: String, vodId: String, group: Int, episode: Int) -> Unit,
+) {
     val history by AppGraph.container.historyStore.items.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
 
@@ -108,7 +113,7 @@ fun HistoryScreen(onBack: () -> Unit, onOpenDetail: (String, String) -> Unit) {
                                 Icon(Icons.Default.Delete, contentDescription = "删除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
-                        onClick = { onOpenDetail(h.sourceId, h.vodId) },
+                        onClick = { onResume(h.sourceId, h.vodId, h.groupIndex, h.episodeIndex) },
                     )
                 }
             }

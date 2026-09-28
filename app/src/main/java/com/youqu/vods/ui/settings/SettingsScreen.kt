@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.youqu.vods.di.AppGraph
+import com.youqu.vods.ui.player.PlayerEngine
 
 /** 设置页：数据源（二级页面选择）/ 收藏 / 历史 / 在线更新 / 关于 */
 @Composable
@@ -113,6 +115,16 @@ fun SettingsScreen(
                 )
             }
             item {
+                val engineCode by container.settings.playerEngine.collectAsStateWithLifecycle()
+                val engine = PlayerEngine.of(engineCode)
+                Entry(
+                    icon = Icons.Default.PlayArrow,
+                    title = "播放内核",
+                    subtitle = "当前 ${engine.label} · 点击切换为 ${PlayerEngine.other(engine).label}",
+                    onClick = { container.settings.setPlayerEngine(PlayerEngine.other(engine).code) },
+                )
+            }
+            item {
                 val pendingUpdate by container.settings.pendingUpdate.collectAsStateWithLifecycle()
                 val hasUpdate = pendingUpdate > container.updater.currentVersionCode()
                 Entry(
@@ -133,7 +145,7 @@ fun SettingsScreen(
             }
             item {
                 Text(
-                    text = "友趣影视 v1.6.0 · 通用影视聚合客户端\n本应用不提供任何影视内容，全部数据来自你配置的数据源",
+                    text = "友趣影视 v1.7.0 · 通用影视聚合客户端\n本应用不提供任何影视内容，全部数据来自你配置的数据源",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -154,7 +166,7 @@ fun SettingsScreen(
             title = { Text("关于 友趣影视") },
             text = {
                 Text(
-                    "版本 1.6.0\n\n" +
+                    "版本 1.7.0\n\n" +
                         "本应用是一个通用影视聚合客户端，" +
                         "本身不提供任何内容，所有影视数据均来自远程下发的第三方资源站接口。\n\n" +
                         "请自行确认所接入内容源的合法授权。",
