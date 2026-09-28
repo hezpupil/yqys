@@ -1,5 +1,9 @@
 package com.youqu.vods.ui.player
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,11 +17,15 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +45,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -52,6 +63,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import com.youqu.vods.data.model.VodDetail
 import com.youqu.vods.di.AppGraph
 import com.youqu.vods.ui.components.ErrorBox
 import com.youqu.vods.ui.components.LoadingBox
@@ -78,32 +90,15 @@ fun PlayerScreen(
         },
     ),
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        PageTopBar(
-            title = vm.detail?.name ?: "播放",
-            actions = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                }
-            },
-        )
-
-        when {
-            vm.loading -> LoadingBox()
-            vm.error != null -> ErrorBox(message = vm.error!!, onRetry = { vm.load(vm.groupIndex, vm.episodeIndex) })
-            else -> PlayerBody(vm = vm, onBack = onBack)
-        }
-    }
-}
-
-@Composable
-private fun PlayerBody(vm: PlayerViewModel, onBack: () -> Unit) {
-    val d = vm.detail ?: return
     val ctx = LocalContext.current
+    val activity = ctx as? Activity
+    val d = vm.detail
     var playerError by remember { mutableStateOf<String?>(null) }
+    var fullscreen by remember { mutableStateOf(false) }
     val url = vm.currentUrl()
     val episodeName = vm.currentEpisodeName()
 
+    // 播放器实例放在本层：切换全屏时不会重建，播放不中断
     val player = remember {
         val ds = DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
@@ -184,56 +179,217 @@ private fun PlayerBody(vm: PlayerViewModel, onBack: () -> Unit) {
         }
     }
 
-    LazyColumn(modifier = Modifier.fillMaxSize()) {
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .background(Color.Black),
-            ) {
-                AndroidView(
-                    factory = { pctx ->
-                        PlayerView(pctx).apply { useController = true }
-                    },
-                    update = { view -> view.player = player },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (playerError != null) {
-                    Surface(
-                        color = Color(0xCC1B1B1B),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.align(Alignment.Center).padding(20.dp),
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(16.dp),
-                        ) {
-                            Text(
-                                text = playerError ?: "",
-                                color = Color.White,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            Text(
-                                text = "点击重试",
-                                color = Color(0xFF7AA2FF),
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier
-                                    .padding(top = 10.dp)
-                                    .clickable {
-                                        playerError = null
-                                        player.prepare()
-                                        player.playWhenReady = true
-                                    },
-                            )
-                        }
+    // 全屏：横屏 + 隐藏系统栏（沉浸式）；退出时恢复
+    DisposableEffect(fullscreen, activity) {
+        val act = activity
+        if (act == null) {
+            onDispose { }
+        } else {
+            act.requestedOrientation = if (fullscreen) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+            val window = act.window
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            if (fullscreen) {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+            onDispose {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                val w = act.window
+                WindowCompat.getInsetsController(w, w.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
+    // 播放时保持屏幕常亮
+    DisposableEffect(activity) {
+        val window = activity?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+
+    // 全屏状态下返回键先退出全屏，而不是直接退出播放页
+    BackHandler(enabled = fullscreen) { fullscreen = false }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (fullscreen) Color.Black else MaterialTheme.colorScheme.background),
+    ) {
+        if (!fullscreen) {
+            PageTopBar(
+                title = d?.name ?: "播放",
+                actions = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
+                },
+            )
+        }
+
+        when {
+            vm.loading -> LoadingBox()
+            vm.error != null -> ErrorBox(
+                message = vm.error!!,
+                onRetry = { vm.load(vm.groupIndex, vm.episodeIndex) },
+            )
+
+            d == null -> ErrorBox(message = "没有可播放的内容", onRetry = null)
+            else -> {
+                VideoStage(
+                    player = player,
+                    fullscreen = fullscreen,
+                    title = d.name,
+                    episodeName = episodeName,
+                    error = playerError,
+                    onToggleFullscreen = { fullscreen = !fullscreen },
+                    onExitFullscreen = { fullscreen = false },
+                    onRetry = {
+                        playerError = null
+                        player.prepare()
+                        player.playWhenReady = true
+                    },
+                )
+                if (!fullscreen) {
+                    EpisodePanel(d = d, vm = vm, modifier = Modifier.weight(1f))
                 }
             }
         }
+    }
+}
+
+/** 播放器区域：普通模式 16:9，全屏模式铺满屏幕；右上角全屏按钮 */
+@Composable
+private fun VideoStage(
+    player: ExoPlayer,
+    fullscreen: Boolean,
+    title: String,
+    episodeName: String?,
+    error: String?,
+    onToggleFullscreen: () -> Unit,
+    onExitFullscreen: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    Box(
+        modifier = (if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+            .background(Color.Black)
+            .then(if (fullscreen) Modifier else Modifier.aspectRatio(16f / 9f)),
+    ) {
+        AndroidView(
+            factory = { pctx ->
+                PlayerView(pctx).apply { useController = true }
+            },
+            update = { view -> view.player = player },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // 左上角：全屏时显示返回（退出全屏）+ 当前集
+        if (fullscreen) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OverlayButton(onClick = onExitFullscreen) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "退出全屏",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Text(
+                    text = "$title · ${episodeName ?: ""}",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
+            }
+        }
+
+        // 右上角：全屏切换
+        OverlayButton(
+            onClick = onToggleFullscreen,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp),
+        ) {
+            Icon(
+                imageVector = if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                contentDescription = if (fullscreen) "退出全屏" else "全屏",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+
+        if (error != null) {
+            Surface(
+                color = Color(0xCC1B1B1B),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.align(Alignment.Center).padding(20.dp),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(16.dp),
+                ) {
+                    Text(
+                        text = error,
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = "点击重试",
+                        color = Color(0xFF7AA2FF),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .clickable(onClick = onRetry),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 播放器上的半透明圆形按钮 */
+@Composable
+private fun OverlayButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        color = Color(0x66000000),
+        shape = CircleShape,
+        modifier = modifier
+            .size(36.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+/** 标题 + 线路 + 选集（全屏时隐藏） */
+@Composable
+private fun EpisodePanel(
+    d: VodDetail,
+    vm: PlayerViewModel,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier = modifier.fillMaxSize()) {
         item {
             Text(
-                text = "${d.name} · ${episodeName ?: ""}",
+                text = "${d.name} · ${vm.currentEpisodeName() ?: ""}",
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

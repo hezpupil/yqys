@@ -49,10 +49,10 @@ class UpdateViewModel(
     fun setAutoCheck(enabled: Boolean) = settings.setAutoCheck(enabled)
 
     /**
-     * @param manual true = 用户手动点击（总是提示结果）；
-     *               false = 启动静默检查（仅在发现新版本且未被忽略时弹窗）
+     * @param manual true = 用户手动点击（总是提示结果）
+     * @param popup  false = 只更新页面数据，不弹更新对话框（更新页自己会展示详情卡片）
      */
-    fun check(manual: Boolean) {
+    fun check(manual: Boolean, popup: Boolean = true) {
         if (_state.value.checking || _state.value.downloading) return
         viewModelScope.launch {
             _state.value = _state.value.copy(checking = true, error = null, toast = null)
@@ -69,10 +69,11 @@ class UpdateViewModel(
                     }
                     val newer = hasNewer(info)
                     val ignored = info.versionCode == settings.ignoredVersion.value
+                    if (newer) settings.setPendingUpdate(info.versionCode) else settings.clearPendingUpdate()
                     _state.value = _state.value.copy(
                         checking = false,
                         info = info,
-                        pendingDialog = newer && (!ignored || manual),
+                        pendingDialog = popup && newer && (!ignored || manual),
                         lastResultText = if (newer) {
                             "发现新版本 ${info.versionName}（${info.versionCode}）"
                         } else {

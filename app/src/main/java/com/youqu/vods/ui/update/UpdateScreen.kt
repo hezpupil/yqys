@@ -24,6 +24,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,11 @@ fun UpdateScreen(onBack: () -> Unit) {
     val vm = updateViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val autoCheck by vm.autoCheck.collectAsStateWithLifecycle()
+
+    // 进入页面自动查一次，省得再点按钮（不重复弹窗，页面内已有详情卡片）
+    LaunchedEffect(Unit) {
+        vm.check(manual = false, popup = false)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         PageTopBar(title = "在线更新", actions = {

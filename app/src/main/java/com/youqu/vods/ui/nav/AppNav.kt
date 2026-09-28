@@ -116,6 +116,7 @@ fun AppNav(container: AppContainer = AppGraph.container) {
                         }
                     },
                     onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                    onOpenUpdate = { nav.navigate(Routes.UPDATE) },
                 )
             }
             composable(Routes.LIST) {

@@ -43,6 +43,7 @@ fun HomeScreen(
     onOpenDetail: (sourceId: String, vodId: String) -> Unit,
     onOpenCategory: (typeId: String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenUpdate: () -> Unit,
     vm: HomeViewModel = viewModel(factory = viewModelFactory {
         initializer {
             HomeViewModel(
@@ -55,6 +56,9 @@ fun HomeScreen(
 ) {
     val sources by AppGraph.container.sourceStore.sources.collectAsStateWithLifecycle()
     val currentId by AppGraph.container.sourceStore.currentId.collectAsStateWithLifecycle()
+    // 启动时静默检查到的新版本（> 当前版本才提示）
+    val pendingUpdate by AppGraph.container.settings.pendingUpdate.collectAsStateWithLifecycle()
+    val hasUpdate = pendingUpdate > AppGraph.container.updater.currentVersionCode()
 
     // 远程源同步完成 / 设置里换了源 → 重新加载；首页始终展示可正常请求的数据源内容
     LaunchedEffect(currentId, sources) {
@@ -65,6 +69,22 @@ fun HomeScreen(
         PageTopBar(
             title = "友趣影视",
             actions = {
+                if (hasUpdate) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .clickable(onClick = onOpenUpdate),
+                    ) {
+                        Text(
+                            text = "有新版本",
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
                 IconButton(onClick = onOpenSearch) {
                     Icon(Icons.Default.Search, contentDescription = "搜索")
                 }

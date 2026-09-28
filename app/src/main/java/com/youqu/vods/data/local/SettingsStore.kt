@@ -23,6 +23,10 @@ class SettingsStore(context: Context) {
     private val _ignoredVersion = MutableStateFlow(prefs.getInt(KEY_IGNORED, 0))
     val ignoredVersion: StateFlow<Int> = _ignoredVersion.asStateFlow()
 
+    /** 已检测到但还没安装的新版本号（0 = 无）；供首页/设置页显示「有新版本」提示 */
+    private val _pendingUpdate = MutableStateFlow(prefs.getInt(KEY_PENDING_UPDATE, 0))
+    val pendingUpdate: StateFlow<Int> = _pendingUpdate.asStateFlow()
+
     private val _lastCheckAt = MutableStateFlow(prefs.getLong(KEY_LAST_CHECK, 0L))
     val lastCheckAt: StateFlow<Long> = _lastCheckAt.asStateFlow()
 
@@ -63,6 +67,17 @@ class SettingsStore(context: Context) {
     fun ignoreVersion(code: Int) {
         _ignoredVersion.value = code
         prefs.edit().putInt(KEY_IGNORED, code).apply()
+        clearPendingUpdate()
+    }
+
+    /** 记录「发现新版本」，用于各页面的红点提示 */
+    fun setPendingUpdate(code: Int) {
+        _pendingUpdate.value = code
+        prefs.edit().putInt(KEY_PENDING_UPDATE, code).apply()
+    }
+
+    fun clearPendingUpdate() {
+        setPendingUpdate(0)
     }
 
     fun markChecked(now: Long = System.currentTimeMillis()) {
@@ -80,6 +95,7 @@ class SettingsStore(context: Context) {
         private const val KEY_URL = "update_url"
         private const val KEY_AUTO_CHECK = "auto_check"
         private const val KEY_IGNORED = "ignored_version"
+        private const val KEY_PENDING_UPDATE = "pending_update"
         private const val KEY_LAST_CHECK = "last_check_at"
         private const val KEY_SOURCES_URL = "sources_url"
         private const val KEY_AUTO_SYNC = "auto_sync_sources"
