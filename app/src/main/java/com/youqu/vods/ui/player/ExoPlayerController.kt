@@ -39,6 +39,7 @@ class ExoPlayerController(context: Context) : PlaybackController {
     override var onEnded: (() -> Unit)? = null
     override var onError: ((String) -> Unit)? = null
     override var onPrepared: (() -> Unit)? = null
+    override var onFirstFrame: (() -> Unit)? = null
 
     init {
         player.addListener(object : Player.Listener {
@@ -48,12 +49,20 @@ class ExoPlayerController(context: Context) : PlaybackController {
                         if (!prepared) {
                             prepared = true
                             onPrepared?.invoke()
+                            // 兜底：初始位置没生效就在这里补一次跳转
+                            if (pendingStartMs > 1_000L && player.currentPosition <= 1_000L) {
+                                runCatching { player.seekTo(pendingStartMs) }
+                            }
                         }
                     }
 
                     Player.STATE_ENDED -> onEnded?.invoke()
                     else -> Unit
                 }
+            }
+
+            override fun onRenderedFirstFrame() {
+                onFirstFrame?.invoke()
             }
 
             override fun onPlayerError(err: PlaybackException) {
@@ -69,6 +78,18 @@ class ExoPlayerController(context: Context) : PlaybackController {
     override val isPlaying: Boolean get() = runCatching { player.isPlaying }.getOrDefault(false)
     override val isBuffering: Boolean
         get() = runCatching { player.playbackState == Player.STATE_BUFFERING }.getOrDefault(false)
+
+    override val videoWidth: Int
+        get() = runCatching {
+            val f = player.videoFormat ?: return@runCatching 0
+            if (f.rotationDegrees == 90 || f.rotationDegrees == 270) f.height else f.width
+        }.getOrDefault(0)
+
+    override val videoHeight: Int
+        get() = runCatching {
+            val f = player.videoFormat ?: return@runCatching 0
+            if (f.rotationDegrees == 90 || f.rotationDegrees == 270) f.width else f.height
+        }.getOrDefault(0)
 
     override fun attachSurface(s: Surface?) {
         surface = s

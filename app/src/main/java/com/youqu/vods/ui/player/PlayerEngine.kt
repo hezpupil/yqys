@@ -1,5 +1,7 @@
 package com.youqu.vods.ui.player
 
+import android.content.Context
+import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
@@ -32,10 +34,16 @@ interface PlaybackController {
     val isPlaying: Boolean
     val isBuffering: Boolean
 
+    /** 视频原始宽高（保持比例用，未就绪为 0） */
+    val videoWidth: Int
+    val videoHeight: Int
+
     var onEnded: (() -> Unit)?
     var onError: ((String) -> Unit)?
-    /** 首帧渲染出来（用于隐藏封面/转圈） */
+    /** 播放器就绪（可以开始解码） */
     var onPrepared: (() -> Unit)?
+    /** 第一帧真正画出来了（用于隐藏转圈，避免"有声音没画面"时不提示） */
+    var onFirstFrame: (() -> Unit)?
 
     fun attachSurface(surface: Surface?)
     fun prepare(url: String, startMs: Long)
@@ -46,16 +54,24 @@ interface PlaybackController {
     fun release()
 }
 
-/** 两个内核共用的渲染层：TextureView（避免 SurfaceView 在 Compose 里的黑帧/层级问题） */
+/**
+ * 渲染层：TextureView（避免 SurfaceView 在 Compose 里的黑帧/层级问题）。
+ * 画面按视频原始比例缩放居中（fit center，留黑边），不做拉伸。
+ */
 @Composable
-fun PlayerSurface(controller: PlaybackController?, modifier: Modifier = Modifier) {
+fun PlayerSurface(
+    controller: PlaybackController?,
+    videoWidth: Int = 0,
+    videoHeight: Int = 0,
+    modifier: Modifier = Modifier,
+) {
     val current = rememberUpdatedState(controller)
     AndroidView(
         factory = { ctx ->
-            TextureView(ctx).apply {
+            FitTextureView(ctx).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-                        current.value?.attachSurface(Surface(st))
+                        attach(current.value, Surface(st))
                     }
 
                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
@@ -63,18 +79,80 @@ fun PlayerSurface(controller: PlaybackController?, modifier: Modifier = Modifier
 
                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
                         current.value?.attachSurface(null)
+                        detach()
                         return true
                     }
                 }
             }
         },
         update = { tv ->
-            if (tv.isAvailable) {
-                current.value?.attachSurface(Surface(tv.surfaceTexture))
+            tv.setVideoSize(videoWidth, videoHeight)
+            if (tv.isAvailable && tv.surface == null) {
+                tv.surfaceTexture?.let { st -> tv.attach(current.value, Surface(st)) }
             }
         },
         modifier = modifier,
     )
+}
+
+/** 保存已创建的 Surface，避免每次重组都新建 */
+private fun FitTextureView.attach(c: PlaybackController?, s: Surface) {
+    surface?.let { old ->
+        if (old !== s) runCatching { old.release() }
+    }
+    surface = s
+    c?.attachSurface(s)
+}
+
+private fun FitTextureView.detach() {
+    surface?.let { runCatching { it.release() } }
+    surface = null
+}
+
+/**
+ * 按视频原始比例缩放的 TextureView：
+ * 默认 TextureView 会把画面拉满整个 View（导致变形），
+ * 这里用 transform 做 fit-center，多余区域留黑边。
+ */
+private class FitTextureView(context: Context) : TextureView(context) {
+
+    var surface: Surface? = null
+
+    private var vWidth = 0
+    private var vHeight = 0
+
+    fun setVideoSize(w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
+        if (w == vWidth && h == vHeight) return
+        vWidth = w
+        vHeight = h
+        applyFit()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        applyFit()
+    }
+
+    private fun applyFit() {
+        val vw = vWidth
+        val vh = vHeight
+        if (vw <= 0 || vh <= 0 || width <= 0 || height <= 0) {
+            setTransform(null)
+            return
+        }
+        // 画面默认被拉满 View，所以缩放系数是「目标显示尺寸 / View 尺寸」
+        val scale = minOf(width.toFloat() / vw.toFloat(), height.toFloat() / vh.toFloat())
+        val sx = scale * vw.toFloat() / width.toFloat()
+        val sy = scale * vh.toFloat() / height.toFloat()
+        if (sx > 0.995f && sx < 1.005f && sy > 0.995f && sy < 1.005f) {
+            setTransform(null)
+            return
+        }
+        val m = Matrix()
+        m.setScale(sx, sy, width / 2f, height / 2f)
+        setTransform(m)
+    }
 }
 
 /** 播放器状态（UI 每 400ms 轮询一次刷新） */
@@ -84,4 +162,6 @@ data class PlaybackSnapshot(
     val bufferedMs: Long = 0L,
     val playing: Boolean = false,
     val buffering: Boolean = false,
+    val videoWidth: Int = 0,
+    val videoHeight: Int = 0,
 )

@@ -1,16 +1,21 @@
 package com.youqu.vods.ui.player
 
 import android.content.Context
-import android.view.Surface
 import android.net.Uri
-import tv.danmaku.ijk.media.player.IjkMediaPlayer
+import android.os.Handler
+import android.os.Looper
+import android.view.Surface
 import tv.danmaku.ijk.media.player.IMediaPlayer
+import tv.danmaku.ijk.media.player.IjkMediaPlayer
 
 /**
  * IJKPlayer（FFmpeg 内核）封装。
  *
  * 优点：对没有 .m3u8 后缀、带防盗链跳转、非标准 HLS 的源兼容性更好；
  * 缺点：so 较旧，所以外层保留了 ExoPlayer 回退。
+ *
+ * 续播注意：IJK 在 onPrepared 里（尚未 start）直接 seekTo 会只出声音不出画面，
+ * 必须先 start() 等首帧渲染出来（MEDIA_INFO_VIDEO_RENDERING_START）再 seek。
  */
 class IjkPlayerController(
     private val context: Context,
@@ -22,10 +27,18 @@ class IjkPlayerController(
     private var pendingStartMs = 0L
     private var prepared = false
     private var wantPlay = true
+    private var seekArmed = false
+    private var firstFrame = false
+    private var rescued = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val seekFallback = Runnable { performPendingSeek() }
+    private val rescueRunnable = Runnable { rescueSurface() }
 
     override var onEnded: (() -> Unit)? = null
     override var onError: ((String) -> Unit)? = null
     override var onPrepared: (() -> Unit)? = null
+    override var onFirstFrame: (() -> Unit)? = null
 
     override val positionMs: Long get() = runCatching { mp?.currentPosition ?: 0L }.getOrDefault(0L)
     override val durationMs: Long get() = runCatching { mp?.duration ?: 0L }.getOrDefault(0L)
@@ -37,6 +50,9 @@ class IjkPlayerController(
     override val isPlaying: Boolean get() = runCatching { mp?.isPlaying ?: false }.getOrDefault(false)
     override val isBuffering: Boolean get() = buffering
 
+    override val videoWidth: Int get() = runCatching { mp?.videoWidth ?: 0 }.getOrDefault(0)
+    override val videoHeight: Int get() = runCatching { mp?.videoHeight ?: 0 }.getOrDefault(0)
+
     private var buffering = false
     private var bufferedPercent = 0
 
@@ -46,8 +62,12 @@ class IjkPlayerController(
     }
 
     override fun prepare(url: String, startMs: Long) {
+        release()
         pendingStartMs = startMs
         prepared = false
+        firstFrame = false
+        rescued = false
+        seekArmed = false
         buffering = true
         bufferedPercent = 0
         val player = IjkMediaPlayer()
@@ -55,28 +75,39 @@ class IjkPlayerController(
         player.setOnPreparedListener {
             prepared = true
             buffering = false
-            // 续播：太靠近结尾就不跳了，否则一进来就播完自动切下一集
-            if (pendingStartMs > 1_000L) {
-                val d = runCatching { player.duration }.getOrDefault(0L)
-                val target = if (d > 5_000L) pendingStartMs.coerceIn(0L, d - 3_000L) else pendingStartMs
-                runCatching { player.seekTo(target) }
-            }
             onPrepared?.invoke()
+            // 先播起来（拿到画面），续播的跳转等首帧出来再做
             if (wantPlay) runCatching { player.start() }
+            if (pendingStartMs > 1_000L) {
+                seekArmed = true
+                mainHandler.postDelayed(seekFallback, 2_000)
+            }
+            // 兜底：5 秒还没出画面就重新挂一次 Surface
+            mainHandler.postDelayed(rescueRunnable, 5_000)
         }
         player.setOnCompletionListener { onEnded?.invoke() }
         player.setOnErrorListener { _, what, extra ->
             onError?.invoke("播放失败（ijk what=$what extra=$extra）")
             true
         }
-        player.setOnInfoListener { _, what, extra ->
+        player.setOnInfoListener { _, what, _ ->
             when (what) {
                 IMediaPlayer.MEDIA_INFO_BUFFERING_START -> buffering = true
                 IMediaPlayer.MEDIA_INFO_BUFFERING_END -> buffering = false
-                IMediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> buffering = false
+                IMediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> {
+                    buffering = false
+                    if (!firstFrame) {
+                        firstFrame = true
+                        mainHandler.removeCallbacks(rescueRunnable)
+                        onFirstFrame?.invoke()
+                    }
+                    // 首帧已出画面，此时再跳转不会黑屏
+                    performPendingSeek()
+                }
             }
             false
         }
+        player.setOnSeekCompleteListener { buffering = false }
         player.setOnBufferingUpdateListener { _, percent -> bufferedPercent = percent }
         runCatching { player.setSurface(surface) }
         runCatching {
@@ -102,7 +133,13 @@ class IjkPlayerController(
     }
 
     override fun seekTo(ms: Long) {
-        if (prepared) runCatching { mp?.seekTo(ms) } else pendingStartMs = ms
+        if (prepared && firstFrame) {
+            runCatching { mp?.seekTo(ms) }
+        } else {
+            // 还没出画面就跳，先记下来等首帧（此时跳会黑屏）
+            pendingStartMs = ms
+            seekArmed = true
+        }
     }
 
     override fun setSpeed(speed: Float) {
@@ -110,10 +147,41 @@ class IjkPlayerController(
     }
 
     override fun release() {
+        mainHandler.removeCallbacks(seekFallback)
+        mainHandler.removeCallbacks(rescueRunnable)
         runCatching { mp?.setSurface(null) }
         runCatching { mp?.release() }
         mp = null
         prepared = false
+        firstFrame = false
+        seekArmed = false
+    }
+
+    /** 首帧出来后再执行续播跳转；太靠近结尾就不跳，免得一进来就播完切下一集 */
+    private fun performPendingSeek() {
+        if (!seekArmed) return
+        seekArmed = false
+        mainHandler.removeCallbacks(seekFallback)
+        val p = mp ?: return
+        val d = runCatching { p.duration }.getOrDefault(0L)
+        val target = if (d > 5_000L) pendingStartMs.coerceIn(0L, d - 3_000L) else pendingStartMs
+        if (target <= 1_000L) return
+        runCatching {
+            p.seekTo(target)
+            buffering = true
+        }
+    }
+
+    /** 长时间没有画面时的兜底：重新挂一次 Surface 触发重新渲染（只做一次） */
+    private fun rescueSurface() {
+        if (firstFrame || rescued) return
+        val p = mp ?: return
+        val s = surface ?: return
+        rescued = true
+        runCatching {
+            p.setSurface(null)
+            p.setSurface(s)
+        }
     }
 
     private fun headers(url: String): Map<String, String> {

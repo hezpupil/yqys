@@ -3,6 +3,8 @@ package com.youqu.vods.ui.player
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -41,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,6 +94,7 @@ fun PlayerScreen(
     var controller by remember { mutableStateOf<PlaybackController?>(null) }
     var playError by remember { mutableStateOf<String?>(null) }
     var prepared by remember { mutableStateOf(false) }
+    var firstFrame by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var speed by remember { mutableFloatStateOf(1f) }
@@ -109,6 +113,7 @@ fun PlayerScreen(
         } else {
             playError = null
             prepared = false
+            firstFrame = false
             val c = createController(ctx, engine)
             if (c == null) {
                 if (engine == PlayerEngine.IJK && !fallbackDone) {
@@ -120,6 +125,7 @@ fun PlayerScreen(
                 onDispose { }
             } else {
                 c.onPrepared = { prepared = true }
+                c.onFirstFrame = { firstFrame = true }
                 c.onEnded = {
                     vm.nextEpisodeOrNull()?.let { (g, e) -> vm.switchEpisode(g, e) }
                 }
@@ -154,6 +160,8 @@ fun PlayerScreen(
                 bufferedMs = c.bufferedMs,
                 playing = c.isPlaying,
                 buffering = c.isBuffering,
+                videoWidth = c.videoWidth,
+                videoHeight = c.videoHeight,
             )
             ticks++
             if (ticks % 12 == 0) vm.saveProgress(c.positionMs, c.durationMs)
@@ -178,8 +186,12 @@ fun PlayerScreen(
         }
     }
 
-    // 全屏：横屏 + 沉浸式；退出时恢复
-    DisposableEffect(fullscreen, activity) {
+    // 全屏 / 横屏：沉浸式 + 内容绘制到系统栏下面（否则系统栏那条会露出白底，很难看）
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val immersive = fullscreen || isLandscape
+
+    DisposableEffect(immersive, fullscreen, activity) {
         val act = activity
         if (act == null) {
             onDispose { }
@@ -190,8 +202,22 @@ fun PlayerScreen(
                 ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
             val window = act.window
+            // true = 内容避开系统栏（会在系统栏位置留出白条）；false = 内容铺满整屏
+            WindowCompat.setDecorFitsSystemWindows(window, !immersive)
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+                window.isStatusBarContrastEnforced = false
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val lp = window.attributes
+                lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                window.attributes = lp
+            }
             val insets = WindowCompat.getInsetsController(window, window.decorView)
-            if (fullscreen) {
+            if (immersive) {
                 insets.hide(WindowInsetsCompat.Type.systemBars())
                 insets.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -201,6 +227,7 @@ fun PlayerScreen(
             onDispose {
                 act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 val w = act.window
+                WindowCompat.setDecorFitsSystemWindows(w, true)
                 WindowCompat.getInsetsController(w, w.decorView)
                     .show(WindowInsetsCompat.Type.systemBars())
             }
@@ -224,13 +251,24 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 全屏时返回键先退出全屏
-    BackHandler(enabled = fullscreen) { fullscreen = false }
+    fun backToPortrait() {
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    }
+
+    // 全屏 / 横屏时返回键先退出全屏，而不是直接退出播放页
+    BackHandler(enabled = immersive) {
+        if (fullscreen) {
+            fullscreen = false
+            if (isLandscape) backToPortrait()
+        } else {
+            backToPortrait()
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (fullscreen) Color.Black else MaterialTheme.colorScheme.background),
+            .background(if (immersive) Color.Black else MaterialTheme.colorScheme.background),
     ) {
         when {
             vm.loading -> LoadingBox()
@@ -241,14 +279,30 @@ fun PlayerScreen(
 
             d == null -> ErrorBox(message = "没有可播放的内容", onRetry = null)
             else -> {
+                // 竖屏时按视频原始比例定高度（不拉伸）；全屏/横屏时铺满整屏，由 TextureView 做等比缩放留黑边
+                val ratio = if (snap.videoWidth > 0 && snap.videoHeight > 0) {
+                    (snap.videoWidth.toFloat() / snap.videoHeight.toFloat()).coerceIn(0.6f, 2.4f)
+                } else {
+                    16f / 9f
+                }
                 Box(
-                    modifier = (if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                        .background(Color.Black)
-                        .then(if (fullscreen) Modifier else Modifier.aspectRatio(16f / 9f)),
+                    modifier = if (immersive) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(ratio)
+                    }.background(Color.Black),
                 ) {
-                    PlayerSurface(controller = controller, modifier = Modifier.fillMaxSize())
+                    PlayerSurface(
+                        controller = controller,
+                        videoWidth = snap.videoWidth,
+                        videoHeight = snap.videoHeight,
+                        modifier = Modifier.fillMaxSize(),
+                    )
 
-                    if (!prepared && playError == null) BufferingIndicator()
+                    val hasPicture = firstFrame || (prepared && snap.positionMs > 1_500L)
+                    if (!hasPicture && playError == null) BufferingIndicator()
 
                     if (playError != null) {
                         Surface(
@@ -288,13 +342,23 @@ fun PlayerScreen(
                             PlayerControlOverlay(
                                 title = d.name,
                                 episodeName = episodeName,
-                                fullscreen = fullscreen,
+                                fullscreen = immersive,
                                 playing = snap.playing,
                                 positionMs = snap.positionMs,
                                 durationMs = snap.durationMs,
                                 bufferedMs = snap.bufferedMs,
                                 speed = speed,
-                                onBack = { if (fullscreen) fullscreen = false else onBack() },
+                                onBack = {
+                                    if (!immersive) {
+                                        onBack()
+                                    } else if (fullscreen) {
+                                        fullscreen = false
+                                        if (isLandscape) backToPortrait()
+                                    } else {
+                                        // 只是把手机横过来了：返回即转回竖屏
+                                        backToPortrait()
+                                    }
+                                },
                                 onTogglePlay = {
                                     if (snap.playing) controller?.pause() else controller?.play()
                                 },
@@ -328,7 +392,7 @@ fun PlayerScreen(
                     }
                 }
 
-                if (!fullscreen) {
+                if (!immersive) {
                     EpisodePanel(
                         d = d,
                         vm = vm,
