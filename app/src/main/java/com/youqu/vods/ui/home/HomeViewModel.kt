@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.Calendar
 
-/** 首页一个分区：电影 / 电视剧 / 综艺 / 动漫 各取最新 8 条 */
+/** 首页一个分区：电影 / 电视剧 / 综艺 / 动漫 各取最新 6 条（不足则补齐） */
 data class HomeSection(
     val title: String,
     val typeId: String?,
@@ -114,56 +114,118 @@ class HomeViewModel(
     ): List<HomeSection> = coroutineScope {
         SECTION_DEFS.map { (title, keys) ->
             async {
-                val ids = matchTypeIds(cats, keys)
+                val matched = matchCategories(cats, keys)
+                val ids = expandIds(cats, matched)
+                val accept = acceptNames(cats, matched, keys)
                 HomeSection(
                     title = title,
-                    typeId = ids.firstOrNull(),
-                    items = fetchLatest(source, ids),
+                    typeId = matched.firstOrNull()?.typeId,
+                    items = fillUpTo(source, ids, accept),
                 )
             }
         }.awaitAll().filter { it.items.isNotEmpty() }
     }
 
-    /** 一个分区可能对应父分类 + 若干子分类，各取一批后按时间倒序合并取前 8 */
-    private suspend fun fetchLatest(source: VodSource, ids: List<String>): List<VodItem> = coroutineScope {
-        if (ids.isEmpty()) return@coroutineScope emptyList()
+    /**
+     * 取满 HOME_SECTION_SIZE 条为止，逐级放宽：
+     * 1) 命中分类（父 + 子）第 1 页
+     * 2) 仍不够 → 再取第 2 页
+     * 3) 仍不够 → 用站点「全部最新」补齐（只收类型名对得上的，避免串分类）
+     */
+    private suspend fun fillUpTo(
+        source: VodSource,
+        ids: List<String>,
+        accept: Set<String>,
+        want: Int = HOME_SECTION_SIZE,
+    ): List<VodItem> {
+        if (ids.isEmpty()) return emptyList()
+        val acc = LinkedHashMap<String, VodItem>()
+
+        fun merge(list: List<VodItem>, checkType: Boolean) {
+            for (item in list) {
+                if (acc.containsKey(item.vodId)) continue
+                if (checkType && accept.isNotEmpty() && !nameMatches(item.typeName, accept)) continue
+                acc[item.vodId] = item
+            }
+        }
+
+        merge(fetchRound(source, ids, 1), false)
+        if (acc.size < want) merge(fetchRound(source, ids, 2), false)
+        if (acc.size < want) {
+            val latest = runCatching {
+                repo.videos(source, null, 1, VodFilter(), FALLBACK_FETCH_SIZE).items
+            }.getOrDefault(emptyList())
+            merge(latest, true)
+        }
+        return acc.values.sortedByDescending { it.time }.take(want)
+    }
+
+    /** 并发拉取若干分类的同一页，任一分类失败不影响其它 */
+    private suspend fun fetchRound(
+        source: VodSource,
+        ids: List<String>,
+        page: Int,
+    ): List<VodItem> = coroutineScope {
         ids.map { id ->
             async {
                 runCatching {
-                    repo.videos(source, id, 1, VodFilter(), HOME_SECTION_SIZE).items
+                    repo.videos(source, id, page, VodFilter(), SECTION_FETCH_SIZE).items
                 }.getOrDefault(emptyList())
             }
-        }.awaitAll()
-            .flatten()
-            .distinctBy { it.vodId }
-            .sortedByDescending { it.time }
-            .take(HOME_SECTION_SIZE)
+        }.awaitAll().flatten()
     }
 
     /**
      * 分类匹配：先按「完全相同」的名字找（如 电影 / 电视剧 / 综艺 / 动漫），
      * 找不到再退化为包含匹配（如 连续剧、国产动漫）。
-     * 命中后追加其下子分类 id（父分类本身常常不挂影片），最多取 3 个。
      */
-    private fun matchTypeIds(cats: List<Category>, keys: List<String>): List<String> {
+    private fun matchCategories(cats: List<Category>, keys: List<String>): List<Category> {
         if (cats.isEmpty()) return emptyList()
         val exact = cats.filter { c -> keys.any { c.typeName == it } }
-        val matched = if (exact.isNotEmpty()) {
-            exact
-        } else {
-            cats.filter { c -> keys.any { k -> c.typeName.contains(k) } }
-        }
+        return if (exact.isNotEmpty()) exact else cats.filter { c -> keys.any { k -> c.typeName.contains(k) } }
+    }
+
+    /** 命中分类 + 其子分类（父分类本身常常不挂影片），最多 MAX_BRANCH 个 */
+    private fun expandIds(cats: List<Category>, matched: List<Category>): List<String> {
         if (matched.isEmpty()) return emptyList()
         val out = ArrayList<String>()
         matched.forEach { out.add(it.typeId) }
         matched.forEach { m ->
             cats.filter { it.parentId == m.typeId }.forEach { out.add(it.typeId) }
         }
-        return out.distinct().take(3)
+        return out.distinct().take(MAX_BRANCH)
+    }
+
+    /** 补齐阶段用于校验「这条是不是本分区的」：命中分类名 + 子分类名 + 关键词 */
+    private fun acceptNames(
+        cats: List<Category>,
+        matched: List<Category>,
+        keys: List<String>,
+    ): Set<String> {
+        val out = LinkedHashSet<String>()
+        keys.forEach { out.add(it) }
+        matched.forEach { m ->
+            out.add(m.typeName)
+            cats.filter { it.parentId == m.typeId }.forEach { out.add(it.typeName) }
+        }
+        return out
+    }
+
+    private fun nameMatches(typeName: String, accept: Set<String>): Boolean {
+        val t = typeName.trim()
+        if (t.isEmpty()) return false
+        return accept.any { t == it || t.contains(it) }
     }
 
     companion object {
-        const val HOME_SECTION_SIZE = 8
+        /** 首页每个分区展示条数 */
+        const val HOME_SECTION_SIZE = 6
+        /** 每个分类单页请求条数（多取一些，便于合并去重后仍有 6 条） */
+        const val SECTION_FETCH_SIZE = 12
+        /** 兜底「站点最新」请求条数 */
+        const val FALLBACK_FETCH_SIZE = 30
+        /** 一个分区最多并发请求多少个分类 */
+        const val MAX_BRANCH = 6
 
         /** 首页四个分区及其关键词（站点命名不统一，做多关键词兜底） */
         val SECTION_DEFS: List<Pair<String, List<String>>> = listOf(

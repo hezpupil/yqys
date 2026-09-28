@@ -93,7 +93,7 @@ fun ListScreen(
     }
 }
 
-/** 类型 / 年份 / 地区 / 排序 四行筛选，每行横向滚动 */
+/** 类型（两级）/ 年份 / 地区 / 排序 筛选行，每行横向滚动 */
 @Composable
 private fun FilterPanel(vm: ListViewModel) {
     Column(
@@ -101,20 +101,40 @@ private fun FilterPanel(vm: ListViewModel) {
             .fillMaxWidth()
             .padding(vertical = 2.dp),
     ) {
+        // 一级分类
         FilterRow(label = "类型") {
             item {
                 FilterChip(
                     label = "全部",
-                    selected = vm.selectedCategory == null,
-                    onClick = { vm.selectCategory(null) },
+                    selected = vm.selectedTopId == null,
+                    onClick = { vm.selectTop(null) },
                 )
             }
-            items(vm.categories, key = { it.typeId }) { c ->
+            items(vm.topCategories, key = { it.typeId }) { c ->
                 FilterChip(
                     label = c.typeName,
-                    selected = vm.selectedCategory == c.typeId,
-                    onClick = { vm.selectCategory(c.typeId) },
+                    selected = vm.selectedTopId == c.typeId,
+                    onClick = { vm.selectTop(c.typeId) },
                 )
+            }
+        }
+        // 二级分类（选中一级且它下面有子分类时才出现；选它即只看该子分类）
+        if (vm.subCategories.isNotEmpty()) {
+            FilterRow(label = "子类") {
+                item {
+                    FilterChip(
+                        label = "全部",
+                        selected = vm.selectedSubId == null,
+                        onClick = { vm.selectSub(null) },
+                    )
+                }
+                items(vm.subCategories, key = { it.typeId }) { c ->
+                    FilterChip(
+                        label = c.typeName,
+                        selected = vm.selectedSubId == c.typeId,
+                        onClick = { vm.selectSub(c.typeId) },
+                    )
+                }
             }
         }
         FilterRow(label = "年份") {

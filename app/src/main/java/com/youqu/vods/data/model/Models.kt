@@ -35,7 +35,10 @@ data class Category(
     val typeId: String,
     val typeName: String,
     val parentId: String = "",
-)
+) {
+    /** 是否一级分类（type_pid 为空或 0） */
+    val isTop: Boolean get() = parentId.isBlank() || parentId == "0"
+}
 
 /** 列表页筛选条件（年份 / 地区 / 时间排序） */
 data class VodFilter(

@@ -85,7 +85,7 @@ fun HomeScreen(
     }
 }
 
-/** 电影 / 电视剧 / 综艺 / 动漫 四个分区，每区最新 8 条 */
+/** 电影 / 电视剧 / 综艺 / 动漫 四个分区，每区最新 6 条（不足会自动补齐） */
 @Composable
 private fun SectionList(
     sections: List<HomeSection>,
