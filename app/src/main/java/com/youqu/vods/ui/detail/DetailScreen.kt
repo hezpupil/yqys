@@ -120,8 +120,9 @@ private fun DetailBody(vm: DetailViewModel, onPlay: (Int, Int) -> Unit) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusLg))
+                    .clip(RoundedCornerShape(AppTokens.RadiusLg))
                     .background(cardSurface, RoundedCornerShape(AppTokens.RadiusLg))
+                    .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusLg))
                     .padding(12.dp),
             ) {
                 NetImage(
@@ -181,9 +182,9 @@ private fun DetailBody(vm: DetailViewModel, onPlay: (Int, Int) -> Unit) {
                 Surface(
                     color = cardSurface,
                     shape = RoundedCornerShape(AppTokens.RadiusMd),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, hairline),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusMd))
                         .clickable { expanded = !expanded },
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -219,8 +220,9 @@ private fun DetailBody(vm: DetailViewModel, onPlay: (Int, Int) -> Unit) {
                     Row(
                         modifier = Modifier
                             .height(34.dp)
-                            .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusPill))
-                            .background(bg, RoundedCornerShape(AppTokens.RadiusPill))
+                            .clip(AppTokens.PillShape)
+                            .background(bg, AppTokens.PillShape)
+                            .border(1.dp, stroke, AppTokens.PillShape)
                             .clickable { groupIndex = i }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -320,8 +322,9 @@ private fun EpisodeButton(text: String, selected: Boolean, onClick: () -> Unit) 
     Row(
         modifier = Modifier
             .height(38.dp)
-            .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusSm))
+            .clip(RoundedCornerShape(AppTokens.RadiusSm))
             .background(bg, RoundedCornerShape(AppTokens.RadiusSm))
+            .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusSm))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

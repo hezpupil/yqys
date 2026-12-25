@@ -304,9 +304,9 @@ private fun Entry(
     Surface(
         color = cardSurface,
         shape = RoundedCornerShape(AppTokens.RadiusLg),
+        border = androidx.compose.foundation.BorderStroke(1.dp, hairline),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusLg))
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -346,7 +346,7 @@ private fun Entry(
             if (badge) {
                 Surface(
                     color = MaterialTheme.colorScheme.primary,
-                    shape = RoundedCornerShape(AppTokens.RadiusPill),
+                    shape = AppTokens.PillShape,
                 ) {
                     Text(
                         text = "NEW",

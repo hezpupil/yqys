@@ -15,6 +15,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -35,9 +37,16 @@ import java.util.concurrent.TimeUnit
  */
 class VodApi(client: OkHttpClient) {
 
+    // 首页/列表会并发拉取多个分类，超时必须收窄，否则一个慢源会拖住整页
     private val http = client.newBuilder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(14, TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
+        .dispatcher(Dispatcher().apply {
+            maxRequests = 48
+            maxRequestsPerHost = 12
+        })
         .build()
 
     private val json = Json {
@@ -132,13 +141,16 @@ class VodApi(client: OkHttpClient) {
         return if (f.newestFirst) out.sortedByDescending { it.time } else out.sortedBy { it.time }
     }
 
-    /** 分类表：优先 videolist 里的 class，取不到再请求 ac=list */
+    /**
+     * 分类表：ac=list 是最轻量的分类接口且返回 class 表（videolist 通常不带 class），
+     * 所以优先 list，取不到再回退 videolist。
+     */
     suspend fun categories(source: VodSource): List<Category> {
         val base = normalizeApi(source.api)
-        val full = runCatching { getJson("$base/?ac=videolist&pg=1&pagesize=1") }.getOrNull()
-        full?.let(::parseCategories)?.takeIf { it.isNotEmpty() }?.let { return it }
         val brief = runCatching { getJson("$base/?ac=list&pg=1") }.getOrNull()
-        return brief?.let(::parseCategories).orEmpty()
+        brief?.let(::parseCategories)?.takeIf { it.isNotEmpty() }?.let { return it }
+        val full = runCatching { getJson("$base/?ac=videolist&pg=1&pagesize=1") }.getOrNull()
+        return full?.let(::parseCategories).orEmpty()
     }
 
     /**

@@ -12,6 +12,8 @@ import com.youqu.vods.data.remote.VodApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** 统一数据仓库：所有请求按 sourceId 路由到对应数据源 */
 class VodRepository(
@@ -38,7 +40,28 @@ class VodRepository(
 
     fun currentSource(): VodSource? = sourceStore.current()
 
-    suspend fun categories(source: VodSource): List<Category> = api.categories(source)
+    /** 分类表缓存：首页与列表来回切换时避免重复请求 ac=list */
+    private val catMutex = Mutex()
+    private val catCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Category>>>()
+
+    suspend fun categories(source: VodSource): List<Category> {
+        val now = System.currentTimeMillis()
+        catMutex.withLock {
+            val hit = catCache[source.id]
+            if (hit != null && now - hit.first < CATEGORY_TTL_MS && hit.second.isNotEmpty()) {
+                return hit.second
+            }
+        }
+        val cats = api.categories(source)
+        if (cats.isNotEmpty()) {
+            catMutex.withLock { catCache[source.id] = now to cats }
+        }
+        return cats
+    }
+
+    fun clearCategoryCache() {
+        catCache.clear()
+    }
 
     suspend fun videos(
         source: VodSource,
@@ -75,4 +98,8 @@ class VodRepository(
         val page: PageData,
         val error: String?,
     )
+
+    companion object {
+        private const val CATEGORY_TTL_MS = 10 * 60 * 1_000L
+    }
 }

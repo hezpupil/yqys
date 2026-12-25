@@ -36,7 +36,10 @@ class SearchViewModel(private val repo: VodRepository) : ViewModel() {
                     } catch (e: Exception) {
                         VodRepository.SourceResult(s, com.youqu.vods.data.model.PageData(), e.message ?: e.toString())
                     }
-                    results = results + r
+                    // 失败的源不展示，避免红色报错提示；无结果的源也不占位
+                    if (r.error == null && r.page.items.isNotEmpty()) {
+                        results = results + r
+                    }
                 }
             }.joinAll()
             searching = false

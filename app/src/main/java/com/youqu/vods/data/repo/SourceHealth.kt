@@ -1,5 +1,11 @@
 package com.youqu.vods.data.repo
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import com.youqu.vods.data.model.VodSource
 import com.youqu.vods.data.remote.VodApi
 import kotlinx.coroutines.async
@@ -9,12 +15,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** 单个数据源的探测结果：是否可用 + 往返耗时（毫秒） */
+data class ProbeResult(
+    val ok: Boolean,
+    val latencyMs: Long? = null,
+)
+
 /**
- * 数据源可用性探测：启动/进入设置页时逐源请求 ac=list 第 1 页。
- * 结果只保存在内存（StateFlow），不落盘 —— 「仅供本次打开」有效；
- * 下次启动会重新检测。
+ * 数据源可用性探测与测速。
+ *
+ * - 结果缓存在内存：进入设置/数据源列表不会重复测速；
+ * - 监听默认网络变化（Wi-Fi ↔ 流量、断网重连），仅网络变化时清空并重测；
+ * - 右上角刷新按钮可强制重测。
  */
-class SourceHealth(private val api: VodApi) {
+class SourceHealth(
+    private val api: VodApi,
+    context: Context,
+) {
+    private val _results = MutableStateFlow<Map<String, ProbeResult>>(emptyMap())
+    val results: StateFlow<Map<String, ProbeResult>> = _results.asStateFlow()
 
     private val _status = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val status: StateFlow<Map<String, Boolean>> = _status.asStateFlow()
@@ -22,19 +41,56 @@ class SourceHealth(private val api: VodApi) {
     private val _checking = MutableStateFlow(false)
     val checking: StateFlow<Boolean> = _checking.asStateFlow()
 
-    /** 并发探测所有启用源；每个源独立成功/失败，互不影响；force=true 可强制重测 */
+    /** 网络变化回调：由 AppContainer 接管，清空分类缓存并后台重新测速 */
+    var onNetworkChange: (() -> Unit)? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastNetwork: String? = null
+    private val debounce = Runnable {
+        _results.value = emptyMap()
+        _status.value = emptyMap()
+        onNetworkChange?.invoke()
+    }
+
+    init {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        // 记录当前网络，避免注册回调时系统立即回调 onAvailable 造成误判重测
+        lastNetwork = runCatching { cm?.activeNetwork?.toString() }.getOrNull()
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = notifyNetwork(network.toString())
+            override fun onLost(network: Network) = notifyNetwork(null)
+        }
+        runCatching { cm?.registerDefaultNetworkCallback(callback) }
+    }
+
+    private fun notifyNetwork(key: String?) {
+        if (key == lastNetwork) return
+        lastNetwork = key
+        mainHandler.removeCallbacks(debounce)
+        mainHandler.postDelayed(debounce, 600)
+    }
+
+    private fun setResult(id: String, ok: Boolean, latencyMs: Long?) {
+        _results.value = _results.value + (id to ProbeResult(ok, latencyMs))
+        _status.value = _status.value + (id to ok)
+    }
+
+    /** 并发探测所有启用源；已有缓存且非 force 时直接返回，不重复测速 */
     suspend fun checkAll(sources: List<VodSource>, force: Boolean = false) {
         if (_checking.value) return
-        if (!force && _status.value.isNotEmpty()) return
+        if (!force && _results.value.isNotEmpty()) return
         _checking.value = true
         try {
             coroutineScope {
                 sources.filter { it.enabled }.map { s ->
                     async {
+                        val start = SystemClock.elapsedRealtime()
                         val ok = runCatching {
-                            api.videos(s, null, 1).items.isNotEmpty()
+                            api.videos(s, null, 1, com.youqu.vods.data.model.VodFilter(), 6)
+                                .items.isNotEmpty()
                         }.getOrDefault(false)
-                        _status.value = _status.value + (s.id to ok)
+                        val ms = SystemClock.elapsedRealtime() - start
+                        setResult(s.id, ok, if (ok) ms else null)
                     }
                 }.awaitAll()
             }
@@ -55,12 +111,13 @@ class SourceHealth(private val api: VodApi) {
 
     /** 实际请求失败时立即标记为不可用（首页据此自动顺延到下一个源） */
     fun markBad(id: String) {
-        _status.value = _status.value + (id to false)
+        setResult(id, false, null)
     }
 
     /** 实际请求成功时纠正为可用 */
     fun markGood(id: String) {
-        _status.value = _status.value + (id to true)
+        val ms = _results.value[id]?.latencyMs
+        setResult(id, true, ms)
     }
 
     /**

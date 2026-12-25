@@ -183,8 +183,9 @@ private fun ListRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusMd))
+            .clip(RoundedCornerShape(AppTokens.RadiusMd))
             .background(cardSurface, RoundedCornerShape(AppTokens.RadiusMd))
+            .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusMd))
             .clickable(onClick = onClick),
     ) {
         Row(

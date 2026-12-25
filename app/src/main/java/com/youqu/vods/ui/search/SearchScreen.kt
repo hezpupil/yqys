@@ -83,7 +83,7 @@ fun SearchScreen(
                     )
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(AppTokens.RadiusPill),
+                shape = AppTokens.PillShape,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor = hairline,
@@ -124,7 +124,7 @@ fun SearchScreen(
             }
 
             vm.results.isEmpty() -> EmptyBox(
-                text = if (vm.query.isBlank()) "输入片名开始搜索" else "没有结果，换个关键词试试",
+                text = if (vm.query.isBlank()) "输入片名开始搜索" else "没有找到相关影片",
             )
 
             else -> LazyColumn(
@@ -145,21 +145,13 @@ fun SearchScreen(
                                     .padding(end = 8.dp)
                                     .size(width = 4.dp, height = 16.dp)
                                     .clip(RoundedCornerShape(2.dp))
-                                    .background(
-                                        if (r.error != null) MaterialTheme.colorScheme.error
-                                        else AppTokens.Accent,
-                                    ),
+                                    .background(AppTokens.Accent),
                             )
                             Text(
-                                text = buildString {
-                                    append(r.source.name)
-                                    if (r.error != null) append("（失败：${r.error}）")
-                                    else append("（${r.page.items.size} 条）")
-                                },
+                                text = "${r.source.name}（${r.page.items.size} 条）",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (r.error != null) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurface,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
@@ -207,8 +199,9 @@ private fun SearchRow(name: String, pic: String, remarks: String, onClick: () ->
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusMd))
+            .clip(RoundedCornerShape(AppTokens.RadiusMd))
             .background(cardSurface, RoundedCornerShape(AppTokens.RadiusMd))
+            .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusMd))
             .clickable(onClick = onClick)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,

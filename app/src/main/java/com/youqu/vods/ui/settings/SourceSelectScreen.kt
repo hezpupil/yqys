@@ -49,8 +49,8 @@ import kotlinx.coroutines.launch
 
 /**
  * 二级「选择数据源」页面
- * - 进入即自动探测各源可用性（仅本次打开有效）
- * - 请求不通的站点自动隐藏
+ * - 测速结果缓存复用，重复进入不会重新测速；仅网络变化或手动刷新时重测
+ * - 显示每个站点的响应耗时（ms），请求不通的站点自动隐藏
  * - 点击即切换为当前数据源并返回设置页
  */
 @Composable
@@ -59,6 +59,7 @@ fun SourceSelectScreen(onBack: () -> Unit) {
     val sources by container.sourceStore.sources.collectAsStateWithLifecycle()
     val currentId by container.sourceStore.currentId.collectAsStateWithLifecycle()
     val status by container.sourceHealth.status.collectAsStateWithLifecycle()
+    val results by container.sourceHealth.results.collectAsStateWithLifecycle()
     val checking by container.sourceHealth.checking.collectAsStateWithLifecycle()
 
     val scope = rememberCoroutineScope()
@@ -113,7 +114,7 @@ fun SourceSelectScreen(onBack: () -> Unit) {
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Text(
-                text = if (checking) "正在检测可用性…" else "可用 ${available.size} 个站点",
+                text = if (checking) "正在测速…" else "可用 ${available.size} 个站点 · 网络变化时自动测速",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -147,6 +148,7 @@ fun SourceSelectScreen(onBack: () -> Unit) {
                     SourceOptionRow(
                         source = s,
                         selected = s.id == currentId,
+                        latencyMs = results[s.id]?.latencyMs,
                         onClick = {
                             container.sourceStore.setCurrent(s.id)
                             onBack()
@@ -158,12 +160,11 @@ fun SourceSelectScreen(onBack: () -> Unit) {
                         Surface(
                             color = cardSurface,
                             shape = RoundedCornerShape(AppTokens.RadiusMd),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusMd)),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, hairline),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = "已隐藏 $hiddenCount 个请求失败的站点（仅本次打开有效，可点右上角重新检测）",
+                                text = "已隐藏 $hiddenCount 个超时或不可用的站点（网络变化或点右上角刷新时重新测速）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -180,6 +181,7 @@ fun SourceSelectScreen(onBack: () -> Unit) {
 private fun SourceOptionRow(
     source: VodSource,
     selected: Boolean,
+    latencyMs: Long?,
     onClick: () -> Unit,
 ) {
     val dark = LocalAppDark.current
@@ -190,9 +192,9 @@ private fun SourceOptionRow(
     Surface(
         color = bg,
         shape = RoundedCornerShape(AppTokens.RadiusLg),
+        border = androidx.compose.foundation.BorderStroke(1.dp, stroke),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusLg))
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -229,6 +231,21 @@ private fun SourceOptionRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                color = if (selected) MaterialTheme.colorScheme.surface
+                else MaterialTheme.colorScheme.primaryContainer,
+                shape = AppTokens.PillShape,
+            ) {
+                Text(
+                    text = latencyMs?.let { "${it} ms" } ?: "…",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
             if (selected) {

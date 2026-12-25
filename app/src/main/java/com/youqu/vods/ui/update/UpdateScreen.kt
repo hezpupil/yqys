@@ -110,9 +110,8 @@ fun UpdateScreen(onBack: () -> Unit) {
             Surface(
                 color = cardSurface,
                 shape = RoundedCornerShape(AppTokens.RadiusLg),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusLg)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, hairline),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -213,9 +212,8 @@ private fun UpdateDetailCard(
     Surface(
         color = cardSurface,
         shape = RoundedCornerShape(AppTokens.RadiusLg),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusLg)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, hairline),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(

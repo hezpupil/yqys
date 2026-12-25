@@ -26,9 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -381,7 +378,7 @@ fun PlayerScreen(
                         if (showResumeHint) {
                             Surface(
                                 color = Color(0xCC16A34A),
-                                shape = RoundedCornerShape(AppTokens.RadiusPill),
+                                shape = AppTokens.PillShape,
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
                                     .padding(12.dp),
@@ -401,8 +398,6 @@ fun PlayerScreen(
                     EpisodePanel(
                         d = d,
                         vm = vm,
-                        engineLabel = engine.label +
-                            if (engine == PlayerEngine.EXO && fallbackDone) "（已回退）" else "",
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -422,7 +417,6 @@ private fun createController(ctx: Context, engine: PlayerEngine): PlaybackContro
 private fun EpisodePanel(
     d: VodDetail,
     vm: PlayerViewModel,
-    engineLabel: String,
     modifier: Modifier = Modifier,
 ) {
     val dark = LocalAppDark.current
@@ -449,28 +443,6 @@ private fun EpisodePanel(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Surface(
-                    color = cardSurface,
-                    shape = RoundedCornerShape(AppTokens.RadiusPill),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            tint = AppTokens.AccentDark,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = engineLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
             }
         }
         item {
@@ -546,8 +518,8 @@ private fun EpisodePanel(
                             modifier = Modifier
                                 .height(40.dp)
                                 .clip(RoundedCornerShape(AppTokens.RadiusSm))
-                                .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusSm))
                                 .background(bg)
+                                .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusSm))
                                 .clickable { vm.switchEpisode(vm.groupIndex, index) }
                                 .padding(horizontal = 12.dp),
                         ) {

@@ -20,6 +20,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 /**
@@ -195,7 +197,7 @@ class ListViewModel(
         loading = true
         error = null
         try {
-            val data = loadPage(s, p)
+            val data = withTimeout(PAGE_TIMEOUT_MS) { loadPage(s, p) }
             page = data.page
             pageCount = data.pageCount
             items = data.items
@@ -215,7 +217,11 @@ class ListViewModel(
             else -> {
                 val size = (48 / ids.size).coerceIn(6, VodApi.DEFAULT_PAGE_SIZE)
                 val results = ids.map { id ->
-                    async { runCatching { repo.videos(s, id, p, filter, size) }.getOrNull() }
+                    async {
+                        withTimeoutOrNull(BRANCH_TIMEOUT_MS) {
+                            runCatching { repo.videos(s, id, p, filter, size) }.getOrNull()
+                        }
+                    }
                 }.awaitAll().filterNotNull()
                 val ok = results.filter { it.items.isNotEmpty() }
                 if (ok.isEmpty()) throw IOException("该分类下没有内容")
@@ -280,6 +286,8 @@ class ListViewModel(
     companion object {
         const val ALL = "全部"
         /** 一级分类最多并发合并多少个二级分类 */
-        const val MAX_BRANCH = 9
+        const val MAX_BRANCH = 6
+        private const val PAGE_TIMEOUT_MS = 12_000L
+        private const val BRANCH_TIMEOUT_MS = 6_000L
     }
 }

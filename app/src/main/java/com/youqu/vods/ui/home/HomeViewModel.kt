@@ -18,6 +18,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.Calendar
 
@@ -80,13 +82,17 @@ class HomeViewModel(
         loadJob = viewModelScope.launch {
             loading = true
             error = null
+            sections = emptyList()
             var lastError: String? = null
             for (s in candidates) {
                 try {
-                    val cats = repo.categories(s)
-                    val list = loadSections(s, cats)
+                    val list = withTimeout(SOURCE_TIMEOUT_MS) {
+                        val cats = repo.categories(s)
+                        val result = loadSections(s, cats)
+                        categories = cats
+                        result
+                    }
                     if (list.isEmpty()) throw IOException("该站点暂无内容")
-                    categories = cats
                     sections = list
                     currentSource = s
                     health.markGood(s.id)
@@ -107,23 +113,30 @@ class HomeViewModel(
         }
     }
 
-    /** 并发拉取四个分区；某个分区没匹配到分类就跳过 */
+    /** 并发拉取四个分区；每完成一个分区就立即显示，不等最慢的分区 */
     private suspend fun loadSections(
         source: VodSource,
         cats: List<Category>,
     ): List<HomeSection> = coroutineScope {
-        SECTION_DEFS.map { (title, keys) ->
+        val results = arrayOfNulls<HomeSection>(SECTION_DEFS.size)
+        SECTION_DEFS.mapIndexed { idx, (title, keys) ->
             async {
-                val matched = matchCategories(cats, keys)
-                val ids = expandIds(cats, matched)
-                val accept = acceptNames(cats, matched, keys)
-                HomeSection(
-                    title = title,
-                    typeId = matched.firstOrNull()?.typeId,
-                    items = fillUpTo(source, ids, accept),
-                )
+                val sec = withTimeoutOrNull(SECTION_TIMEOUT_MS) {
+                    val matched = matchCategories(cats, keys)
+                    val ids = expandIds(cats, matched)
+                    val accept = acceptNames(cats, matched, keys)
+                    HomeSection(
+                        title = title,
+                        typeId = matched.firstOrNull()?.typeId,
+                        items = fillUpTo(source, ids, accept),
+                    )
+                }
+                results[idx] = sec
+                // 渐进式发布：先出内容的分区先显示，避免整页被慢分区卡住
+                sections = results.filterNotNull().filter { it.items.isNotEmpty() }
             }
-        }.awaitAll().filter { it.items.isNotEmpty() }
+        }.awaitAll()
+        results.filterNotNull().filter { it.items.isNotEmpty() }
     }
 
     /**
@@ -149,12 +162,16 @@ class HomeViewModel(
             }
         }
 
-        merge(fetchRound(source, ids, 1), false)
-        if (acc.size < want) merge(fetchRound(source, ids, 2), false)
+        merge(withTimeoutOrNull(ROUND_TIMEOUT_MS) { fetchRound(source, ids, 1) }.orEmpty(), false)
         if (acc.size < want) {
-            val latest = runCatching {
-                repo.videos(source, null, 1, VodFilter(), FALLBACK_FETCH_SIZE).items
-            }.getOrDefault(emptyList())
+            merge(withTimeoutOrNull(ROUND_TIMEOUT_MS) { fetchRound(source, ids, 2) }.orEmpty(), false)
+        }
+        if (acc.size < want) {
+            val latest = withTimeoutOrNull(ROUND_TIMEOUT_MS) {
+                runCatching {
+                    repo.videos(source, null, 1, VodFilter(), FALLBACK_FETCH_SIZE).items
+                }.getOrDefault(emptyList())
+            }.orEmpty()
             merge(latest, true)
         }
         return acc.values.sortedByDescending { it.time }.take(want)
@@ -224,8 +241,11 @@ class HomeViewModel(
         const val SECTION_FETCH_SIZE = 12
         /** 兜底「站点最新」请求条数 */
         const val FALLBACK_FETCH_SIZE = 30
-        /** 一个分区最多并发请求多少个分类 */
-        const val MAX_BRANCH = 6
+        /** 一个分区最多并发请求多少个分类（过多会导致慢源排队拖慢首屏） */
+        const val MAX_BRANCH = 4
+        private const val SOURCE_TIMEOUT_MS = 15_000L
+        private const val SECTION_TIMEOUT_MS = 10_000L
+        private const val ROUND_TIMEOUT_MS = 6_000L
 
         /** 首页四个分区及其关键词（站点命名不统一，做多关键词兜底） */
         val SECTION_DEFS: List<Pair<String, List<String>>> = listOf(

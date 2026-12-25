@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
@@ -131,7 +132,7 @@ private fun SkeletonChip() {
             .width(56.dp)
             .background(
                 MaterialTheme.colorScheme.surfaceVariant,
-                RoundedCornerShape(AppTokens.RadiusPill),
+                AppTokens.PillShape,
             ),
     )
 }
@@ -268,8 +269,9 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .height(30.dp)
-            .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusPill))
-            .background(bg, RoundedCornerShape(AppTokens.RadiusPill))
+            .clip(AppTokens.PillShape)
+            .background(bg, AppTokens.PillShape)
+            .border(1.dp, stroke, AppTokens.PillShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

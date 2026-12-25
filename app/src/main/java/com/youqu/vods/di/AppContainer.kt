@@ -3,6 +3,10 @@ package com.youqu.vods.di
 import android.content.Context
 import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import com.youqu.vods.data.local.FavoriteStore
 import com.youqu.vods.data.local.HistoryStore
 import com.youqu.vods.data.local.SettingsStore
@@ -27,6 +31,7 @@ object AppGraph {
 
 /** 手写依赖容器（不用 Hilt，降低 AGP 9 下的构建风险） */
 class AppContainer(context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val okHttp = OkHttpClient()
     val api = VodApi(okHttp)
     val remoteSourceApi = RemoteSourceApi(okHttp)
@@ -36,7 +41,12 @@ class AppContainer(context: Context) {
     val settings = SettingsStore(context)
     val updater = AppUpdater(context, okHttp)
     val repo = VodRepository(api, sourceStore, remoteSourceApi, settings)
-    val sourceHealth = SourceHealth(api)
+    val sourceHealth = SourceHealth(api, context).apply {
+        onNetworkChange = {
+            repo.clearCategoryCache()
+            scope.launch { checkAll(sourceStore.sources.value, force = true) }
+        }
+    }
 
     /** 图片加载器：使用带防盗链 Referer/UA + 协议互换重试的专用客户端 */
     val imageLoader: ImageLoader = ImageLoader.Builder(context)

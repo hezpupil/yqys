@@ -34,6 +34,11 @@ class IjkPlayerController(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val seekFallback = Runnable { performPendingSeek() }
     private val rescueRunnable = Runnable { rescueSurface() }
+    private val firstFrameWatchdog = Runnable {
+        if (!firstFrame && runCatching { mp?.isPlaying == true }.getOrDefault(false)) {
+            onError?.invoke("画面渲染超时")
+        }
+    }
 
     override var onEnded: (() -> Unit)? = null
     override var onError: ((String) -> Unit)? = null
@@ -82,8 +87,9 @@ class IjkPlayerController(
                 seekArmed = true
                 mainHandler.postDelayed(seekFallback, 2_000)
             }
-            // 兜底：5 秒还没出画面就重新挂一次 Surface
+            // 兜底：5 秒还没出画面就重新挂一次 Surface；8 秒仍无画面则回退 ExoPlayer
             mainHandler.postDelayed(rescueRunnable, 5_000)
+            mainHandler.postDelayed(firstFrameWatchdog, 8_000)
         }
         player.setOnCompletionListener { onEnded?.invoke() }
         player.setOnErrorListener { _, what, extra ->
@@ -99,6 +105,7 @@ class IjkPlayerController(
                     if (!firstFrame) {
                         firstFrame = true
                         mainHandler.removeCallbacks(rescueRunnable)
+                        mainHandler.removeCallbacks(firstFrameWatchdog)
                         onFirstFrame?.invoke()
                     }
                     // 首帧已出画面，此时再跳转不会黑屏
@@ -149,6 +156,7 @@ class IjkPlayerController(
     override fun release() {
         mainHandler.removeCallbacks(seekFallback)
         mainHandler.removeCallbacks(rescueRunnable)
+        mainHandler.removeCallbacks(firstFrameWatchdog)
         runCatching { mp?.setSurface(null) }
         runCatching { mp?.release() }
         mp = null

@@ -71,7 +71,7 @@ fun PlayerSurface(
             FitTextureView(ctx).apply {
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-                        attach(current.value, Surface(st))
+                        rebind(current.value, st)
                     }
 
                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
@@ -79,7 +79,7 @@ fun PlayerSurface(
 
                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
                         current.value?.attachSurface(null)
-                        detach()
+                        releaseSurface()
                         return true
                     }
                 }
@@ -87,26 +87,28 @@ fun PlayerSurface(
         },
         update = { tv ->
             tv.setVideoSize(videoWidth, videoHeight)
-            if (tv.isAvailable && tv.surface == null) {
-                tv.surfaceTexture?.let { st -> tv.attach(current.value, Surface(st)) }
+            // 详情异步加载完成（controller 由 null 变为非 null）或切换内核时，
+            // 必须把已存在的 Surface 重新挂给新 controller，否则进度在走但画面一直黑屏
+            val c = current.value
+            if (tv.isAvailable && (tv.attachedController !== c || tv.surface == null)) {
+                tv.surfaceTexture?.let { st -> tv.rebind(c, st) }
             }
         },
         modifier = modifier,
     )
 }
 
-/** 保存已创建的 Surface，避免每次重组都新建 */
-private fun FitTextureView.attach(c: PlaybackController?, s: Surface) {
-    surface?.let { old ->
-        if (old !== s) runCatching { old.release() }
-    }
-    surface = s
+/** 复用同一个 SurfaceTexture 的 Surface，避免反复 release/create 导致黑屏 */
+private fun FitTextureView.rebind(c: PlaybackController?, st: SurfaceTexture) {
+    val s = surface ?: Surface(st).also { surface = it }
+    attachedController = c
     c?.attachSurface(s)
 }
 
-private fun FitTextureView.detach() {
+private fun FitTextureView.releaseSurface() {
     surface?.let { runCatching { it.release() } }
     surface = null
+    attachedController = null
 }
 
 /**
@@ -117,6 +119,7 @@ private fun FitTextureView.detach() {
 private class FitTextureView(context: Context) : TextureView(context) {
 
     var surface: Surface? = null
+    var attachedController: PlaybackController? = null
 
     private var vWidth = 0
     private var vHeight = 0

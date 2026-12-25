@@ -122,9 +122,10 @@ fun PrimaryButton(
     else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         color = bg,
-        shape = RoundedCornerShape(AppTokens.RadiusPill),
+        shape = AppTokens.PillShape,
         modifier = modifier
             .height(42.dp)
+            .clip(AppTokens.PillShape)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Box(contentAlignment = Alignment.Center) {

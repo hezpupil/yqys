@@ -7,8 +7,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
@@ -53,7 +55,9 @@ object AppTokens {
     val RadiusSm = 8.dp
     val RadiusMd = 12.dp
     val RadiusLg = 16.dp
-    val RadiusPill = 999.dp
+    /** 胶囊形按钮/标签：用百分比而非超大 dp，避免不同控件 outline 计算异常 */
+    val PillShape: Shape = RoundedCornerShape(percent = 50)
+    val RadiusPill = 24.dp
 }
 
 /** 当前是否深色模式，供全局组件选择玻璃底色与渐变 */

@@ -75,7 +75,7 @@ fun HomeScreen(
                 if (hasUpdate) {
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(AppTokens.RadiusPill),
+                        shape = AppTokens.PillShape,
                         modifier = Modifier
                             .padding(end = 4.dp)
                             .clickable(onClick = onOpenUpdate),
