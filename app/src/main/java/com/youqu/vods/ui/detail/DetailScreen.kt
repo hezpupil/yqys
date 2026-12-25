@@ -1,5 +1,7 @@
 package com.youqu.vods.ui.detail
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,7 +26,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -45,6 +50,9 @@ import com.youqu.vods.ui.components.ErrorBox
 import com.youqu.vods.ui.components.LoadingBox
 import com.youqu.vods.ui.components.NetImage
 import com.youqu.vods.ui.components.PageTopBar
+import com.youqu.vods.ui.components.PrimaryButton
+import com.youqu.vods.ui.theme.AppTokens
+import com.youqu.vods.ui.theme.LocalAppDark
 import com.youqu.vods.util.Fmt
 
 @Composable
@@ -72,9 +80,7 @@ fun DetailScreen(
         PageTopBar(
             title = "详情",
             actions = {
-                IconButton(onClick = {
-                    vm.toggleFavorite()
-                }) {
+                IconButton(onClick = { vm.toggleFavorite() }) {
                     Icon(
                         imageVector = if (vm.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = "收藏",
@@ -101,102 +107,130 @@ private fun DetailBody(vm: DetailViewModel, onPlay: (Int, Int) -> Unit) {
     val d = vm.detail ?: return
     var groupIndex by remember { mutableIntStateOf(0) }
     var expanded by remember { mutableStateOf(false) }
+    val dark = LocalAppDark.current
+    val cardSurface = if (dark) AppTokens.GlassDark else AppTokens.GlassLight
+    val hairline = if (dark) AppTokens.HairlineDark else AppTokens.HairlineLight
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Row {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusLg))
+                    .background(cardSurface, RoundedCornerShape(AppTokens.RadiusLg))
+                    .padding(12.dp),
+            ) {
                 NetImage(
                     url = d.pic,
                     desc = d.name,
                     modifier = Modifier
-                        .width(120.dp)
-                        .height(168.dp)
-                        .clip(RoundedCornerShape(10.dp)),
+                        .width(116.dp)
+                        .height(164.dp)
+                        .clip(RoundedCornerShape(AppTokens.RadiusMd)),
                 )
-                Spacer(Modifier.width(14.dp))
-                Column {
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = d.name,
                         style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    InfoLine("类型", d.typeName)
-                    InfoLine("年份", d.year)
-                    InfoLine("地区", d.area)
-                    InfoLine("备注", d.remarks)
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        InfoTag(d.typeName)
+                        InfoTag(d.year)
+                        InfoTag(d.area)
+                        if (d.remarks.isNotBlank()) InfoTag(d.remarks, highlight = true)
+                    }
                     val history = vm.history()
                     if (history != null && history.positionMs > 0) {
                         Text(
                             text = "上次看到 ${history.episodeName} ${Fmt.formatMs(history.positionMs)}",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp),
                         )
                     }
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier
-                            .padding(top = 10.dp)
-                            .clickable {
-                                val gi = history?.groupIndex ?: 0
-                                val ei = history?.episodeIndex ?: 0
-                                vm.touchHistory(gi, ei)
-                                onPlay(gi, ei)
-                            },
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Text(
-                                text = if (history != null && history.positionMs > 0) "继续播放" else "立即播放",
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-                    }
+                    Spacer(Modifier.height(8.dp))
+                    PrimaryButton(
+                        text = if (history != null && history.positionMs > 0) "继续播放" else "立即播放",
+                        onClick = {
+                            val gi = history?.groupIndex ?: 0
+                            val ei = history?.episodeIndex ?: 0
+                            vm.touchHistory(gi, ei)
+                            onPlay(gi, ei)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
         if (d.content.isNotBlank()) {
             item {
-                Text(
-                    text = if (expanded) d.content else d.content.take(120) + if (d.content.length > 120) "…" else "",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable { expanded = !expanded },
-                )
+                Surface(
+                    color = cardSurface,
+                    shape = RoundedCornerShape(AppTokens.RadiusMd),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusMd))
+                        .clickable { expanded = !expanded },
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "简介",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (expanded) d.content
+                            else d.content.take(120) + if (d.content.length > 120) "…" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
         item {
-            Text("播放线路", style = MaterialTheme.typography.titleMedium)
+            SectionBar(title = "播放线路")
         }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(d.groups.size) { i ->
                     val selected = i == groupIndex
-                    Surface(
-                        color = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.clickable { groupIndex = i },
+                    val bg = if (selected) MaterialTheme.colorScheme.primary
+                    else cardSurface
+                    val fg = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    val stroke = if (selected) MaterialTheme.colorScheme.primary else hairline
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusPill))
+                            .background(bg, RoundedCornerShape(AppTokens.RadiusPill))
+                            .clickable { groupIndex = i }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = d.groups[i].from,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = fg,
                             style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -204,7 +238,9 @@ private fun DetailBody(vm: DetailViewModel, onPlay: (Int, Int) -> Unit) {
         }
         val group = d.groups.getOrNull(groupIndex)
         if (group != null) {
-            // 选集自适应换行，集数名称完整显示；索引用全集序号（原按行取索引会点错集）
+            item {
+                SectionBar(title = "选集 · 共 ${group.episodes.size} 集")
+            }
             item {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -212,30 +248,97 @@ private fun DetailBody(vm: DetailViewModel, onPlay: (Int, Int) -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     group.episodes.forEachIndexed { index, ep ->
-                        OutlinedButton(onClick = {
-                            vm.touchHistory(groupIndex, index)
-                            onPlay(groupIndex, index)
-                        }) {
-                            Text(
-                                text = ep.name.ifBlank { "第${index + 1}集" },
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
+                        EpisodeButton(
+                            text = ep.name.ifBlank { "第${index + 1}集" },
+                            selected = false,
+                            onClick = {
+                                vm.touchHistory(groupIndex, index)
+                                onPlay(groupIndex, index)
+                            },
+                        )
                     }
                 }
             }
         }
+        item { Spacer(Modifier.height(12.dp)) }
     }
 }
 
 @Composable
-private fun InfoLine(label: String, value: String) {
+private fun SectionBar(title: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawLine(
+                    color = AppTokens.Accent,
+                    start = Offset(0f, size.height - 2.dp.toPx()),
+                    end = Offset(72.dp.toPx(), size.height - 2.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                )
+            }
+            .padding(bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun InfoTag(value: String, highlight: Boolean = false) {
     if (value.isBlank()) return
-    Text(
-        text = "$label：$value",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    val bg = if (highlight) MaterialTheme.colorScheme.primaryContainer
+    else MaterialTheme.colorScheme.surfaceVariant
+    val fg = if (highlight) MaterialTheme.colorScheme.onPrimaryContainer
+    else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(color = bg, shape = RoundedCornerShape(6.dp)) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun EpisodeButton(text: String, selected: Boolean, onClick: () -> Unit) {
+    val dark = LocalAppDark.current
+    val bg = if (selected) MaterialTheme.colorScheme.primary
+    else if (dark) AppTokens.GlassDark else AppTokens.GlassLight
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary
+    else MaterialTheme.colorScheme.onSurface
+    val stroke = if (selected) MaterialTheme.colorScheme.primary
+    else if (dark) AppTokens.HairlineDark else AppTokens.HairlineLight
+    Row(
+        modifier = Modifier
+            .height(38.dp)
+            .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusSm))
+            .background(bg, RoundedCornerShape(AppTokens.RadiusSm))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            color = fg,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            Icons.Default.PlayArrow,
+            contentDescription = null,
+            tint = if (selected) MaterialTheme.colorScheme.onPrimary else AppTokens.AccentDark,
+            modifier = Modifier.size(14.dp),
+        )
+    }
 }

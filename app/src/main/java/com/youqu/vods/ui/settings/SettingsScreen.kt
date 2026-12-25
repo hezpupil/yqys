@@ -1,7 +1,10 @@
 package com.youqu.vods.ui.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,14 +15,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -36,11 +41,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.youqu.vods.di.AppGraph
+import com.youqu.vods.ui.components.PageTopBar
 import com.youqu.vods.ui.player.PlayerEngine
+import com.youqu.vods.ui.theme.AppTokens
+import com.youqu.vods.ui.theme.LocalAppDark
 
 /** 设置页：数据源（二级页面选择）/ 收藏 / 历史 / 在线更新 / 关于 */
 @Composable
@@ -56,36 +65,68 @@ fun SettingsScreen(
     val status by container.sourceHealth.status.collectAsStateWithLifecycle()
     val current = sources.find { it.id == currentId } ?: sources.firstOrNull { it.enabled }
 
-    // 进入设置页自动探测一次数据源可用性（结果仅本次打开有效）
     LaunchedEffect(sources) {
         container.sourceHealth.checkAll(sources)
     }
 
     var showAbout by remember { mutableStateOf(false) }
+    var showTheme by remember { mutableStateOf(false) }
 
     val enabled = sources.filter { it.enabled }
     val availableCount = enabled.count { status[it.id] != false }
+    val dark = LocalAppDark.current
+    val cardSurface = if (dark) AppTokens.GlassDark else AppTokens.GlassLight
+    val hairline = if (dark) AppTokens.HairlineDark else AppTokens.HairlineLight
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 40.dp, bottom = 8.dp, start = 20.dp, end = 20.dp),
-        ) {
-            Text("设置", style = MaterialTheme.typography.headlineMedium)
-            Text(
-                text = "当前数据源：${current?.name ?: "未选择"}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
+        PageTopBar(title = "设置")
 
         LazyColumn(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // —— 数据源：二级页面选择，不在设置页直接铺开全部站点 ——
+            // 当前数据源摘要卡
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(AppTokens.RadiusLg),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Default.Dns,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "当前数据源",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                text = current?.name ?: "未选择",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            text = "可用 $availableCount",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+
             item {
                 Entry(
                     icon = Icons.Default.Dns,
@@ -125,6 +166,20 @@ fun SettingsScreen(
                 )
             }
             item {
+                val themeMode by container.settings.themeMode.collectAsStateWithLifecycle()
+                val themeLabel = when (themeMode) {
+                    1 -> "浅色"
+                    2 -> "深色"
+                    else -> "跟随系统"
+                }
+                Entry(
+                    icon = Icons.Filled.Settings,
+                    title = "主题外观",
+                    subtitle = themeLabel,
+                    onClick = { showTheme = true },
+                )
+            }
+            item {
                 val pendingUpdate by container.settings.pendingUpdate.collectAsStateWithLifecycle()
                 val hasUpdate = pendingUpdate > container.updater.currentVersionCode()
                 Entry(
@@ -145,13 +200,13 @@ fun SettingsScreen(
             }
             item {
                 Text(
-                    text = "友趣影视 v1.8.0 · 通用影视聚合客户端\n本应用不提供任何影视内容，全部数据来自你配置的数据源",
+                    text = "友趣影视 v1.9.0 · 通用影视聚合客户端\n本应用不提供任何影视内容，全部数据来自你配置的数据源",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 24.dp),
+                        .padding(vertical = 16.dp),
                 )
             }
         }
@@ -161,12 +216,14 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showAbout = false },
             confirmButton = {
-                TextButton(onClick = { showAbout = false }) { Text("知道了") }
+                TextButton(onClick = { showAbout = false }) {
+                    Text("知道了", color = MaterialTheme.colorScheme.primary)
+                }
             },
-            title = { Text("关于 友趣影视") },
+            title = { Text("关于 友趣影视", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "版本 1.8.0\n\n" +
+                    "版本 1.9.0\n\n" +
                         "本应用是一个通用影视聚合客户端，" +
                         "本身不提供任何内容，所有影视数据均来自远程下发的第三方资源站接口。\n\n" +
                         "请自行确认所接入内容源的合法授权。",
@@ -174,6 +231,62 @@ fun SettingsScreen(
                 )
             },
         )
+    }
+
+    if (showTheme) {
+        val themeMode by container.settings.themeMode.collectAsStateWithLifecycle()
+        AlertDialog(
+            onDismissRequest = { showTheme = false },
+            confirmButton = {
+                TextButton(onClick = { showTheme = false }) {
+                    Text("取消")
+                }
+            },
+            title = { Text("主题外观", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    ThemeOption("跟随系统", themeMode == 0) {
+                        container.settings.setThemeMode(0)
+                        showTheme = false
+                    }
+                    ThemeOption("浅色", themeMode == 1) {
+                        container.settings.setThemeMode(1)
+                        showTheme = false
+                    }
+                    ThemeOption("深色", themeMode == 2) {
+                        container.settings.setThemeMode(2)
+                        showTheme = false
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ThemeOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+            )
+        }
     }
 }
 
@@ -185,21 +298,42 @@ private fun Entry(
     onClick: () -> Unit,
     badge: Boolean = false,
 ) {
+    val dark = LocalAppDark.current
+    val cardSurface = if (dark) AppTokens.GlassDark else AppTokens.GlassLight
+    val hairline = if (dark) AppTokens.HairlineDark else AppTokens.HairlineLight
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(14.dp),
+        color = cardSurface,
+        shape = RoundedCornerShape(AppTokens.RadiusLg),
         modifier = Modifier
             .fillMaxWidth()
+            .border(1.dp, hairline, RoundedCornerShape(AppTokens.RadiusLg))
             .clickable(onClick = onClick),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(14.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = CircleShape,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 if (subtitle != null) {
                     Text(
                         subtitle,
@@ -212,13 +346,14 @@ private fun Entry(
             if (badge) {
                 Surface(
                     color = MaterialTheme.colorScheme.primary,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(AppTokens.RadiusPill),
                 ) {
                     Text(
                         text = "NEW",
                         color = MaterialTheme.colorScheme.onPrimary,
                         style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -227,7 +362,7 @@ private fun Entry(
                 Icons.AutoMirrored.Filled.ArrowForwardIos,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(14.dp),
             )
         }
     }

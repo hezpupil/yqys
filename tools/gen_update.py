@@ -9,7 +9,7 @@
 
 规则：
 - APK 命名 youquys-release-<versionName>.apk
-- 线上路径 https://apps.91nb.lol/app/youquys-release-<versionName>.apk
+- 线上路径 https://apps.yqnb.lol/app/youquys-release-<versionName>.apk
 - versionCode 从 APK 的 build.gradle.kts 读取（与包一致）
 """
 import argparse
@@ -23,7 +23,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APK_DIR = ROOT / "app" / "build" / "outputs" / "apk" / "release"
 OUT_JSON = ROOT.parent / "outputs" / "update.json"
-BASE_URL = "https://apps.91nb.lol/app"
+BASE_URL = "https://apps.yqnb.lol/app"
 
 
 def read_version():

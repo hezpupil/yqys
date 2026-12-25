@@ -40,6 +40,10 @@ class SettingsStore(context: Context) {
     private val _playerEngine = MutableStateFlow(prefs.getInt(KEY_PLAYER_ENGINE, 0))
     val playerEngine: StateFlow<Int> = _playerEngine.asStateFlow()
 
+    /** 主题模式：0 = 跟随系统，1 = 浅色，2 = 深色 */
+    private val _themeMode = MutableStateFlow(prefs.getInt(KEY_THEME_MODE, DEFAULT_THEME_MODE))
+    val themeMode: StateFlow<Int> = _themeMode.asStateFlow()
+
     private val _lastSyncAt = MutableStateFlow(prefs.getLong(KEY_LAST_SYNC, 0L))
     val lastSyncAt: StateFlow<Long> = _lastSyncAt.asStateFlow()
 
@@ -89,6 +93,11 @@ class SettingsStore(context: Context) {
         prefs.edit().putInt(KEY_PLAYER_ENGINE, code).apply()
     }
 
+    fun setThemeMode(mode: Int) {
+        _themeMode.value = mode
+        prefs.edit().putInt(KEY_THEME_MODE, mode).apply()
+    }
+
     fun markChecked(now: Long = System.currentTimeMillis()) {
         _lastCheckAt.value = now
         prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
@@ -96,10 +105,10 @@ class SettingsStore(context: Context) {
 
     companion object {
         /** 默认在线更新地址 */
-        const val DEFAULT_UPDATE_URL = "https://apps.91nb.lol/update.json"
+        const val DEFAULT_UPDATE_URL = "https://apps.yqnb.lol/update.json"
 
         /** 默认远程数据源地址 */
-        const val DEFAULT_SOURCES_URL = "https://apps.91nb.lol/sources.json"
+        const val DEFAULT_SOURCES_URL = "https://apps.yqnb.lol/sources.json"
 
         private const val KEY_URL = "update_url"
         private const val KEY_AUTO_CHECK = "auto_check"
@@ -110,5 +119,9 @@ class SettingsStore(context: Context) {
         private const val KEY_AUTO_SYNC = "auto_sync_sources"
         private const val KEY_PLAYER_ENGINE = "player_engine"
         private const val KEY_LAST_SYNC = "last_sync_at"
+        private const val KEY_THEME_MODE = "theme_mode"
+
+        /** 默认主题模式：跟随系统 */
+        const val DEFAULT_THEME_MODE = 0
     }
 }

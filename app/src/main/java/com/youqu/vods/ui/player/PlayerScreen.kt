@@ -8,6 +8,7 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,6 +44,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +64,8 @@ import com.youqu.vods.data.model.VodDetail
 import com.youqu.vods.di.AppGraph
 import com.youqu.vods.ui.components.ErrorBox
 import com.youqu.vods.ui.components.LoadingBox
+import com.youqu.vods.ui.theme.AppTokens
+import com.youqu.vods.ui.theme.LocalAppDark
 import kotlinx.coroutines.delay
 
 @Composable
@@ -321,7 +326,7 @@ fun PlayerScreen(
                                 )
                                 Text(
                                     text = "点击重试",
-                                    color = Color(0xFF7AA2FF),
+                                    color = AppTokens.Accent,
                                     style = MaterialTheme.typography.labelLarge,
                                     modifier = Modifier
                                         .padding(top = 10.dp)
@@ -375,8 +380,8 @@ fun PlayerScreen(
                         }
                         if (showResumeHint) {
                             Surface(
-                                color = Color(0xCC000000),
-                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xCC16A34A),
+                                shape = RoundedCornerShape(AppTokens.RadiusPill),
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
                                     .padding(12.dp),
@@ -385,7 +390,7 @@ fun PlayerScreen(
                                     text = "已从上次 ${formatMs(startMs)} 继续播放",
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                                 )
                             }
                         }
@@ -420,61 +425,92 @@ private fun EpisodePanel(
     engineLabel: String,
     modifier: Modifier = Modifier,
 ) {
+    val dark = LocalAppDark.current
+    val cardSurface = if (dark) AppTokens.GlassDark else AppTokens.GlassLight
+    val hairline = if (dark) AppTokens.HairlineDark else AppTokens.HairlineLight
     LazyColumn(modifier = modifier.fillMaxSize()) {
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(width = 4.dp, height = 18.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(AppTokens.Accent),
+                )
                 Text(
                     text = "${d.name} · ${vm.currentEpisodeName() ?: ""}",
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Icon(
-                    Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(end = 4.dp)
-                        .size(14.dp),
-                )
-                Text(
-                    text = engineLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Surface(
+                    color = cardSurface,
+                    shape = RoundedCornerShape(AppTokens.RadiusPill),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = AppTokens.AccentDark,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = engineLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
         item {
             Text(
-                text = "线路 / 选集",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                text = "播放线路",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 2.dp),
             )
         }
         item {
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 items(d.groups.size) { i ->
                     val selected = i == vm.groupIndex
-                    Surface(
-                        color = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(16.dp),
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.clickable { vm.switchEpisode(i, 0) },
                     ) {
                         Text(
                             text = d.groups[i].from,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary
+                            color = if (selected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold
+                            else androidx.compose.ui.text.font.FontWeight.Normal,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                         )
+                        if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 40.dp, height = 2.dp)
+                                    .clip(RoundedCornerShape(1.dp))
+                                    .background(AppTokens.Accent),
+                            )
+                        }
                     }
                 }
             }
@@ -482,27 +518,46 @@ private fun EpisodePanel(
         val group = d.groups.getOrNull(vm.groupIndex)
         if (group != null) {
             item {
+                Text(
+                    text = "选集 · 共 ${group.episodes.size} 集",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 6.dp),
+                )
+            }
+            item {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
                 ) {
                     group.episodes.forEachIndexed { index, ep ->
                         val selected = index == vm.episodeIndex
-                        Surface(
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.clickable { vm.switchEpisode(vm.groupIndex, index) },
+                        val bg = if (selected) AppTokens.AccentDark
+                        else if (dark) AppTokens.GlassDark else AppTokens.GlassLight
+                        val fg = if (selected) Color.White
+                        else MaterialTheme.colorScheme.onSurface
+                        val stroke = if (selected) AppTokens.AccentDark else hairline
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(AppTokens.RadiusSm))
+                                .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusSm))
+                                .background(bg)
+                                .clickable { vm.switchEpisode(vm.groupIndex, index) }
+                                .padding(horizontal = 12.dp),
                         ) {
                             Text(
                                 text = ep.name.ifBlank { "第${index + 1}集" },
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = fg,
                                 style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold
+                                else androidx.compose.ui.text.font.FontWeight.Normal,
+                                maxLines = 1,
                             )
                         }
                     }

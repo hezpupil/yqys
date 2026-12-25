@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.youqu.vods.ui.theme.AppTokens
 import kotlin.math.abs
 
 /** 可选倍速（别用 floatArrayOf，本工具链下 indexOf 会 unresolved） */
@@ -265,8 +266,9 @@ fun PlayerControlOverlay(
             )
             Text(
                 text = "${speed}x",
-                color = Color.White,
+                color = AppTokens.Accent,
                 style = MaterialTheme.typography.labelLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 modifier = Modifier
                     .clickable { speedMenu = true }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -336,8 +338,8 @@ fun PlayerControlOverlay(
                             if (dur > 0) onSeek((dragValue * dur).toLong())
                         },
                         colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
+                            thumbColor = AppTokens.Accent,
+                            activeTrackColor = AppTokens.Accent,
                             inactiveTrackColor = Color.Transparent,
                         ),
                         modifier = Modifier.fillMaxWidth(),
@@ -359,10 +361,10 @@ fun PlayerControlOverlay(
 fun CenterPlayButton(playing: Boolean, onClick: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Surface(
-            color = Color(0x66000000),
+            color = Color(0xCC16A34A),
             shape = CircleShape,
             modifier = Modifier
-                .size(56.dp)
+                .size(60.dp)
                 .clickable(onClick = onClick),
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -381,7 +383,7 @@ fun CenterPlayButton(playing: Boolean, onClick: () -> Unit) {
 fun BufferingIndicator() {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(
-            color = Color.White,
+            color = AppTokens.Accent,
             modifier = Modifier.size(36.dp),
             strokeWidth = 3.dp,
         )

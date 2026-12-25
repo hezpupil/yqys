@@ -7,7 +7,7 @@ val keystoreProps = Properties().apply {
 val hasSigningConfig = keystorePropsFile.exists()
 
 // 版本号统一在这里改：同步决定 APK 文件名（youquys-release-<version>.apk）与 update.json
-val appVersionName = "1.8.0"
+val appVersionName = "1.9.0"
 
 plugins {
     alias(libs.plugins.android.application)
@@ -23,7 +23,7 @@ android {
         applicationId = "com.youqu.vods"
         minSdk = 26
         targetSdk = 37
-        versionCode = 26
+        versionCode = 27
         versionName = appVersionName
     }
 

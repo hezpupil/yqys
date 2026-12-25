@@ -1,13 +1,16 @@
 package com.youqu.vods.ui.list
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
@@ -22,14 +25,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -37,11 +41,15 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.youqu.vods.di.AppGraph
 import com.youqu.vods.ui.components.EmptyBox
+import com.youqu.vods.ui.components.EmptySourcesCard
 import com.youqu.vods.ui.components.ErrorBox
-import com.youqu.vods.ui.components.LoadingBox
 import com.youqu.vods.ui.components.PageTopBar
+import com.youqu.vods.ui.components.PrimaryButton
+import com.youqu.vods.ui.components.SkeletonCard
 import com.youqu.vods.ui.components.VodCard
 import com.youqu.vods.ui.home.HomeViewModel
+import com.youqu.vods.ui.theme.AppTokens
+import com.youqu.vods.ui.theme.LocalAppDark
 
 /** 列表页：顶部多级筛选（类型 / 年份 / 地区 / 时间排序）+ 网格 + 翻页 */
 @Composable
@@ -77,9 +85,9 @@ fun ListScreen(
         PageTopBar(title = "列表")
 
         when {
-            vm.loading && vm.items.isEmpty() -> LoadingBox()
+            vm.loading && vm.items.isEmpty() -> ListSkeleton()
             vm.error != null -> ErrorBox(message = vm.error!!, onRetry = { vm.refresh() })
-            vm.currentSource == null -> EmptyHint(onOpenSettings)
+            vm.currentSource == null -> EmptySourcesCard(onOpenSettings)
             else -> Column(modifier = Modifier.fillMaxSize()) {
                 FilterPanel(vm)
                 if (vm.items.isEmpty() && !vm.loading) {
@@ -93,15 +101,49 @@ fun ListScreen(
     }
 }
 
+/** 列表加载骨架 */
+@Composable
+private fun ListSkeleton() {
+    Column(modifier = Modifier.fillMaxSize()) {
+        FilterRow(label = "类型") {
+            items(5) { SkeletonChip() }
+        }
+        FilterRow(label = "年份") {
+            items(5) { SkeletonChip() }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 105.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            items(12) { SkeletonCard() }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonChip() {
+    Box(
+        modifier = Modifier
+            .height(28.dp)
+            .width(56.dp)
+            .background(
+                MaterialTheme.colorScheme.surfaceVariant,
+                RoundedCornerShape(AppTokens.RadiusPill),
+            ),
+    )
+}
+
 /** 类型（两级）/ 年份 / 地区 / 排序 筛选行，每行横向滚动 */
 @Composable
 private fun FilterPanel(vm: ListViewModel) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = 4.dp),
     ) {
-        // 一级分类
         FilterRow(label = "类型") {
             item {
                 FilterChip(
@@ -118,7 +160,6 @@ private fun FilterPanel(vm: ListViewModel) {
                 )
             }
         }
-        // 二级分类（选中一级且它下面有子分类时才出现；选它即只看该子分类）
         if (vm.subCategories.isNotEmpty()) {
             FilterRow(label = "子类") {
                 item {
@@ -196,17 +237,18 @@ private fun FilterRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 2.dp),
+            .padding(horizontal = 12.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(34.dp),
         )
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(horizontal = 2.dp),
             modifier = Modifier.weight(1f),
             content = chips,
@@ -216,19 +258,28 @@ private fun FilterRow(
 
 @Composable
 private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        color = bg,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.clickable(onClick = onClick),
+    val dark = LocalAppDark.current
+    val bg = if (selected) MaterialTheme.colorScheme.primary
+    else if (dark) AppTokens.GlassDark else AppTokens.GlassLight
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary
+    else MaterialTheme.colorScheme.onSurfaceVariant
+    val stroke = if (selected) MaterialTheme.colorScheme.primary
+    else if (dark) AppTokens.HairlineDark else AppTokens.HairlineLight
+    Row(
+        modifier = Modifier
+            .height(30.dp)
+            .border(1.dp, stroke, RoundedCornerShape(AppTokens.RadiusPill))
+            .background(bg, RoundedCornerShape(AppTokens.RadiusPill))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             color = fg,
             style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         )
     }
 }
@@ -241,9 +292,9 @@ private fun ListGrid(
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 105.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
         items(vm.items, key = { "${it.sourceId}:${it.vodId}:${vm.page}" }) { item ->
@@ -259,66 +310,46 @@ private fun ListGrid(
 
 @Composable
 private fun PagerBar(vm: ListViewModel) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 2.dp,
+    val dark = LocalAppDark.current
+    val glass = if (dark) AppTokens.GlassDark else AppTokens.GlassLight
+    val hairline = if (dark) AppTokens.HairlineDark else AppTokens.HairlineLight
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawLine(
+                    color = hairline,
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            .background(glass),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            OutlinedButton(
+            PrimaryButton(
+                text = "上一页",
                 onClick = { vm.prevPage() },
                 enabled = vm.page > 1 && !vm.loading,
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "上一页")
-                Text("上一页", modifier = Modifier.padding(start = 4.dp))
-            }
+                modifier = Modifier.width(96.dp),
+            )
             Text(
                 text = "第 ${vm.page} / ${vm.pageCount} 页",
                 style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-            OutlinedButton(
+            PrimaryButton(
+                text = "下一页",
                 onClick = { vm.nextPage() },
                 enabled = vm.page < vm.pageCount && !vm.loading,
-            ) {
-                Text("下一页", modifier = Modifier.padding(end = 4.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "下一页")
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyHint(onOpenSettings: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = "还没有可用数据源\n\n请到「设置 → 数据源」里\n选择一个能正常访问的站点",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Surface(
-            color = MaterialTheme.colorScheme.primary,
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier
-                .padding(top = 20.dp)
-                .clickable(onClick = onOpenSettings),
-        ) {
-            Text(
-                text = "去设置",
-                color = MaterialTheme.colorScheme.onPrimary,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
+                modifier = Modifier.width(96.dp),
             )
         }
     }

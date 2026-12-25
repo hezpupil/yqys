@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -25,6 +25,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -32,10 +34,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.youqu.vods.di.AppGraph
 import com.youqu.vods.ui.components.EmptyBox
+import com.youqu.vods.ui.components.EmptySourcesCard
 import com.youqu.vods.ui.components.ErrorBox
-import com.youqu.vods.ui.components.LoadingBox
 import com.youqu.vods.ui.components.PageTopBar
+import com.youqu.vods.ui.components.SectionHeader
+import com.youqu.vods.ui.components.SkeletonCard
 import com.youqu.vods.ui.components.VodCard
+import com.youqu.vods.ui.theme.AppTokens
 
 @Composable
 fun HomeScreen(
@@ -56,11 +61,9 @@ fun HomeScreen(
 ) {
     val sources by AppGraph.container.sourceStore.sources.collectAsStateWithLifecycle()
     val currentId by AppGraph.container.sourceStore.currentId.collectAsStateWithLifecycle()
-    // 启动时静默检查到的新版本（> 当前版本才提示）
     val pendingUpdate by AppGraph.container.settings.pendingUpdate.collectAsStateWithLifecycle()
     val hasUpdate = pendingUpdate > AppGraph.container.updater.currentVersionCode()
 
-    // 远程源同步完成 / 设置里换了源 → 重新加载；首页始终展示可正常请求的数据源内容
     LaunchedEffect(currentId, sources) {
         vm.ensure(currentId)
     }
@@ -71,16 +74,17 @@ fun HomeScreen(
             actions = {
                 if (hasUpdate) {
                     Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(AppTokens.RadiusPill),
                         modifier = Modifier
                             .padding(end = 4.dp)
                             .clickable(onClick = onOpenUpdate),
                     ) {
                         Text(
                             text = "有新版本",
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
@@ -92,9 +96,9 @@ fun HomeScreen(
         )
 
         when {
-            vm.loading -> LoadingBox()
+            vm.loading -> HomeSkeleton()
             vm.error != null -> ErrorBox(message = vm.error!!, onRetry = { vm.refresh() })
-            vm.currentSource == null -> EmptySources(onOpenSettings)
+            vm.currentSource == null -> EmptySourcesCard(onOpenSettings)
             vm.sections.isEmpty() -> EmptyBox(text = "该站点暂无内容")
             else -> SectionList(
                 sections = vm.sections,
@@ -105,7 +109,48 @@ fun HomeScreen(
     }
 }
 
-/** 电影 / 电视剧 / 综艺 / 动漫 四个分区，每区最新 6 条（不足会自动补齐） */
+/** 首页加载骨架，覆盖加载态且避免整页空白 */
+@Composable
+private fun HomeSkeleton() {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 16.dp),
+    ) {
+        repeat(4) { s ->
+            item(key = "sk_head_$s") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Spacer(
+                        Modifier
+                            .padding(end = 8.dp)
+                            .size(width = 4.dp, height = 18.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    )
+                    Spacer(
+                        Modifier
+                            .size(width = 96.dp, height = 16.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    )
+                }
+            }
+            items(2) { r ->
+                Row(modifier = Modifier.padding(horizontal = 6.dp)) {
+                    repeat(3) {
+                        SkeletonCard(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 电影 / 电视剧 / 综艺 / 动漫 四个分区，每区最新 6 条 */
 @Composable
 private fun SectionList(
     sections: List<HomeSection>,
@@ -119,7 +164,11 @@ private fun SectionList(
     ) {
         sections.forEach { sec ->
             item(key = "head_${sec.title}") {
-                SectionHeader(sec = sec, onOpenCategory = onOpenCategory)
+                SectionHeader(
+                    title = sec.title,
+                    moreText = if (sec.typeId != null) "更多 ›" else null,
+                    onMore = sec.typeId?.let { tid -> { onOpenCategory(tid) } },
+                )
             }
             val rows = sec.items.chunked(3)
             items(rows.size, key = { "row_${sec.title}_$it" }) { ri ->
@@ -138,66 +187,6 @@ private fun SectionList(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SectionHeader(sec: HomeSection, onOpenCategory: (String) -> Unit) {
-    val tid = sec.typeId
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = sec.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        if (tid != null) {
-            Text(
-                text = "更多 ›",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clickable { onOpenCategory(tid) }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmptySources(onOpenSettings: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = "还没有可用数据源\n\n请到「设置 → 数据源」里\n选择一个能正常访问的站点",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Surface(
-            color = MaterialTheme.colorScheme.primary,
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier
-                .padding(top = 20.dp)
-                .clickable(onClick = onOpenSettings),
-        ) {
-            Text(
-                text = "去设置",
-                color = MaterialTheme.colorScheme.onPrimary,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
-            )
         }
     }
 }
