@@ -67,7 +67,10 @@ jobs:
             fi
             echo "sdkmanager=$SDKMANAGER"
             yes | "$SDKMANAGER" --licenses > /dev/null || true
-            "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
+            "$SDKMANAGER" "platforms;android-37.1" "build-tools;37.0.0"
+            if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
+              ln -s "$ANDROID_HOME/platforms/android-37.1" "$ANDROID_HOME/platforms/android-37"
+            fi
           } 2>&1 | tee "$RUNNER_TEMP/sdk-install.log"
 
       - name: 配置 Gradle 与依赖缓存
