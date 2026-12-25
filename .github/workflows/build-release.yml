@@ -104,7 +104,21 @@ jobs:
           fi
 
       - name: 构建 Release APK
+        id: build
         run: ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: 校验 APK 产物
+        run: |
+          set -o pipefail
+          {
+            echo "=== outputs/apk tree ==="
+            find app/build/outputs/apk -type f 2>&1 || true
+            echo "=== release dir ==="
+            ls -lh app/build/outputs/apk/release/ 2>&1 || true
+          } 2>&1 | tee "$RUNNER_TEMP/verify.log"
+          APK=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)
+          echo "APK=$APK"
+          test -f "$APK"
 
       - name: 上传诊断日志（失败时）
         if: failure()
@@ -115,12 +129,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: 校验 APK 产物
-        run: |
-          ls -lh app/build/outputs/apk/release/
-          test -n "$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
-
       - name: 上传 Actions 构建产物
+        if: always() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: youquys-release${{ env.SIGNED == 'true' && '-signed' || '-unsigned' }}
