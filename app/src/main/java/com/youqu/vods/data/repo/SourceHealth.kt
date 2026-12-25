@@ -46,9 +46,13 @@ class SourceHealth(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastNetwork: String? = null
+    /** 用户手动选中的源：即使此前测速失败，也优先尝试一次再顺延 */
+    @Volatile
+    private var explicitPick: String? = null
     private val debounce = Runnable {
         _results.value = emptyMap()
         _status.value = emptyMap()
+        explicitPick = null
         onNetworkChange?.invoke()
     }
 
@@ -99,6 +103,11 @@ class SourceHealth(
         }
     }
 
+    /** 记录用户手动选择的源（列表点击切换时调用） */
+    fun markPicked(id: String) {
+        explicitPick = id
+    }
+
     /** 未检测过的源默认显示；已检测为不可用的隐藏 */
     fun usable(sources: List<VodSource>): List<VodSource> {
         val m = _status.value
@@ -130,6 +139,8 @@ class SourceHealth(
             if (out.none { it.id == s.id }) out.add(s)
         }
         val good = enabled.filter { !isKnownBad(it.id) }
+        // 用户手动点击选中的源（哪怕测速失败）优先尝试一次，再顺延到其它可用源
+        if (current != null && current.id == explicitPick) add(current)
         if (current != null && good.any { it.id == current.id }) add(current)
         good.forEach(::add)
         if (current != null) add(current)

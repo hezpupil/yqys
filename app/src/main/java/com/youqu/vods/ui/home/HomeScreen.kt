@@ -9,24 +9,40 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,9 +55,13 @@ import com.youqu.vods.ui.components.ErrorBox
 import com.youqu.vods.ui.components.PageTopBar
 import com.youqu.vods.ui.components.SectionHeader
 import com.youqu.vods.ui.components.SkeletonCard
+import com.youqu.vods.ui.components.SourcePickerCaption
+import com.youqu.vods.ui.components.SourcePickerList
 import com.youqu.vods.ui.components.VodCard
 import com.youqu.vods.ui.theme.AppTokens
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onOpenSearch: () -> Unit,
@@ -59,13 +79,24 @@ fun HomeScreen(
         }
     }),
 ) {
-    val sources by AppGraph.container.sourceStore.sources.collectAsStateWithLifecycle()
-    val currentId by AppGraph.container.sourceStore.currentId.collectAsStateWithLifecycle()
-    val pendingUpdate by AppGraph.container.settings.pendingUpdate.collectAsStateWithLifecycle()
-    val hasUpdate = pendingUpdate > AppGraph.container.updater.currentVersionCode()
+    val container = AppGraph.container
+    val sources by container.sourceStore.sources.collectAsStateWithLifecycle()
+    val currentId by container.sourceStore.currentId.collectAsStateWithLifecycle()
+    val results by container.sourceHealth.results.collectAsStateWithLifecycle()
+    val checking by container.sourceHealth.checking.collectAsStateWithLifecycle()
+    val pendingUpdate by container.settings.pendingUpdate.collectAsStateWithLifecycle()
+    val hasUpdate = pendingUpdate > container.updater.currentVersionCode()
+    val enabled = sources.filter { it.enabled }.ifEmpty { sources }
+    val currentSource = sources.firstOrNull { it.id == currentId }
+
+    var showSourceSheet by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(currentId, sources) {
         vm.ensure(currentId)
+    }
+    LaunchedEffect(showSourceSheet) {
+        if (showSourceSheet) container.sourceHealth.checkAll(sources)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -89,6 +120,36 @@ fun HomeScreen(
                         )
                     }
                 }
+                // 首页切换源站入口：显示当前站点名 + 测速结果弹窗
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = AppTokens.PillShape,
+                    modifier = Modifier
+                        .padding(end = 2.dp)
+                        .clickable { showSourceSheet = true },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    ) {
+                        Text(
+                            text = currentSource?.name ?: "切换源站",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 92.dp),
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            contentDescription = "切换源站",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
                 IconButton(onClick = onOpenSearch) {
                     Icon(Icons.Default.Search, contentDescription = "搜索")
                 }
@@ -105,6 +166,82 @@ fun HomeScreen(
                 onOpenDetail = onOpenDetail,
                 onOpenCategory = onOpenCategory,
             )
+        }
+    }
+
+    if (showSourceSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showSourceSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "切换数据源",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = {
+                            scope.launch { container.sourceHealth.checkAll(sources, force = true) }
+                        },
+                        enabled = !checking,
+                    ) {
+                        if (checking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = AppTokens.AccentDark,
+                            )
+                        } else {
+                            Icon(Icons.Default.Refresh, contentDescription = "重新测速")
+                        }
+                    }
+                    IconButton(onClick = { showSourceSheet = false }) {
+                        Icon(Icons.Default.Close, contentDescription = "关闭")
+                    }
+                }
+                if (checking) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = AppTokens.AccentDark,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                ) {
+                    SourcePickerCaption(
+                        sources = enabled,
+                        results = results,
+                        checking = checking,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                SourcePickerList(
+                    sources = enabled,
+                    currentId = currentId,
+                    results = results,
+                    checking = checking,
+                    onSelect = { s ->
+                        showSourceSheet = false
+                        container.sourceHealth.markPicked(s.id)
+                        container.sourceStore.setCurrent(s.id)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp),
+                )
+                Spacer(Modifier.height(20.dp))
+            }
         }
     }
 }
