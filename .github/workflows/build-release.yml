@@ -118,6 +118,7 @@ jobs:
           } 2>&1 | tee "$RUNNER_TEMP/verify.log"
           APK=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)
           echo "APK=$APK"
+          echo "::notice title=APK 校验诊断::APK=[$APK]; files=[$(find app/build/outputs -type f -name '*.apk' 2>/dev/null | tr '\n' ';')]; buildlog=[$(tail -n 25 "$RUNNER_TEMP/build.log" 2>/dev/null | tr '\n' ';')]"
           test -f "$APK"
 
       - name: 上传诊断日志（失败时）
